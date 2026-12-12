@@ -1,6 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createGame, fireRadius, capacity, nextCost, duration, weather } from '../src/game.js'
+import {
+  createGame,
+  fireRadius,
+  capacity,
+  nextCost,
+  duration,
+  weather,
+  exposure,
+  protectedFire,
+  rainfall,
+  rainIn,
+  roofPosts,
+} from '../src/game.js'
 import { makeWorld, reach, radius, distance } from '../src/world.js'
 import { readFileSync } from 'node:fs'
 const rest = { x: 0, z: 0, turn: 0, run: false }
@@ -112,7 +124,8 @@ test('Seven increasingly long nights can be survived on gathered wood', () => {
       run.step(0.14, rest)
     }
     Object.assign(g.p, { x: 0, z: 2.5 })
-    if (i === 0) run.build(0)
+    if (i === 0) assert.ok(run.build(0))
+    if (i === 1) assert.ok(run.build(3))
     run.dusk()
     assert.ok(duration(g) > last)
     last = duration(g)
@@ -217,4 +230,101 @@ test('Skipping the guide starts a normal day and keeps wood already found', () =
   assert.equal(run.g.wood, count)
   run.step(1, rest)
   assert.ok(run.g.elapsed > 0.99 && run.g.fire < 71)
+})
+
+test('A bright dry fire turns a charging creature away and prevents a drain', () => {
+  const run = play({ fire: 99 })
+  const { g } = run
+  run.dusk()
+  const e = g.enemies[0]
+  Object.assign(e, { x: 0, z: fireRadius(g) + 0.61, wind: 0.14 })
+  g.nextPull = 0
+  const start = e.z
+  run.step(1, rest)
+  assert.ok(protectedFire(g))
+  assert.equal(e.wind, 0)
+  assert.ok(e.fromFire && e.fear > 0 && e.z > start + 2)
+  run.step(22, rest)
+  assert.ok(protectedFire(g))
+  assert.equal(g.siphon, 0)
+  assert.equal(g.thief, -1)
+  assert.equal(g.health, 3)
+})
+test('A fresh log interrupts the drain and makes nearby creatures flee the hearth even with the lantern cooling', () => {
+  const run = play({ fire: 57 })
+  const { g } = run
+  run.dusk()
+  run.step(11.8, rest)
+  const e = g.enemies[g.thief]
+  assert.ok(g.siphon > 0)
+  const start = reach(e)
+  g.cool = 9
+  run.feed()
+  assert.equal(g.wood, 0)
+  assert.equal(g.siphon, 0)
+  assert.equal(g.thief, -1)
+  assert.ok(e.recoil && e.fromFire)
+  run.step(1, rest)
+  assert.ok(reach(e) > start + 2.7)
+  assert.ok(g.cool > 7)
+})
+test('Rain has a forecast, weakens the circle and extinguishes exposed flames faster in a storm', () => {
+  const a = play({ day: 1, fire: 100 })
+  assert.equal(rainIn(a.g), 24)
+  a.step(23, rest)
+  assert.equal(exposure(a.g), 0)
+  const reachBefore = fireRadius(a.g)
+  a.step(4, rest)
+  assert.ok(exposure(a.g) > 0)
+  assert.ok(fireRadius(a.g) < reachBefore - 1)
+  assert.equal(protectedFire(a.g), false)
+  const rain = play({ day: 1, fire: 100 }),
+    storm = play({ day: 2, fire: 100 })
+  rain.dusk()
+  storm.dusk()
+  for (const sim of [rain, storm]) sim.step(15, rest)
+  assert.equal(storm.g.ended, 'cold')
+  assert.ok(rain.g.fire > 0)
+  rain.step(8, rest)
+  assert.equal(rain.g.ended, 'cold')
+})
+test('The shelter keeps a fire dry in a thunderstorm, persists and blocks walking through its posts', () => {
+  const run = play({ day: 2, wood: 2, fire: 77 })
+  const wet = nextCost(run.g)
+  assert.ok(run.build(3))
+  assert.equal(run.g.wood, 0)
+  assert.ok(!run.build(3))
+  const after = play(JSON.parse(JSON.stringify(run.g)))
+  assert.equal(rainfall(after.g), 1)
+  assert.equal(exposure(after.g), 0)
+  assert.ok(nextCost(after.g) < wet / 10)
+  const post = roofPosts[0]
+  Object.assign(after.g.p, { x: post.x, z: post.z })
+  after.step(0.1, rest)
+  assert.ok(distance(after.g.p, post) > 0.32)
+  after.step(25, rest)
+  assert.ok(after.g.fire > 69 && !after.g.ended)
+})
+test('Older saves already in bad weather resume with a roof, earlier saves can still build one', () => {
+  const late = play({ day: 2, built: [true, false, false] })
+  const early = play({ day: 0, built: [false, false, false] })
+  assert.equal(late.g.built[3], true)
+  assert.equal(early.g.built[3], false)
+})
+test('Two nearby bundles can be gathered on foot and used before the first rain', () => {
+  const run = play({ day: 1, wood: 0, fire: 40, spent: [0] })
+  const { g } = run
+  function walk(x, z) {
+    for (let i = 0; i < 240 && Math.hypot(x - g.p.x, z - g.p.z) > 0.3; i++) {
+      g.p.yaw = Math.atan2(x - g.p.x, g.p.z - z)
+      run.step(1 / 30, { ...rest, z: 1 })
+    }
+  }
+  for (const i of [3, 4]) {
+    walk(w.logs[i].x, w.logs[i].z)
+  }
+  walk(0, 2.8)
+  assert.ok(g.wood >= 2)
+  assert.ok(run.build(3))
+  assert.ok(rainIn(g) > 10)
 })

@@ -1,6 +1,6 @@
 # Until the Fire Dies
 
-Keep a campfire alive through seven nights in a forest that changes with each run. The light protects you. The things outside the circle have learned to pull heat out of the fire.
+Keep a campfire alive through seven nights in a forest that changes with each run. A bright fire scares the creatures away. Once it weakens, they can steal its heat from outside the circle.
 
 [Play in your browser](https://kevintngo.github.io/until-the-fire-dies/) · [Watch the 35-second trailer](https://kevintngo.github.io/until-the-fire-dies/trailer.mp4)
 
@@ -25,13 +25,19 @@ A run saves locally about every four seconds and on pause. Use the same browser 
 
 ### The first night
 
-On your first run, the guide walks you through feeding the fire, finding wood and stopping the first creature. The clock waits while you learn to gather. Follow the arrow to the sparks, then follow it home. Once you return, night falls in a few seconds. Stay near the fire and listen for heavy footsteps. When the creature pulls embers toward its mouth, flash your lantern.
+On your first run, the guide walks you through feeding the fire, finding wood and stopping the first creature. The clock waits while you learn to gather. Follow the arrow to the sparks, then follow it home. Once you return, night falls in a few seconds. Stay near the fire and listen for heavy footsteps. When the creature pulls embers toward its mouth, flash your lantern or add a log.
 
 The guide speaks in American English and every step has on-screen directions. Turn the voice off under Pause → Settings. Choose Skip tutorial or press G to play on your own.
 
-One log restores 29 percentage points of fire. Use three logs for a stone ring that slows fuel consumption, three for a larger wood rack, or four for watch lights that widen the protected circle. The upgrades become permanent for the current run.
+### Protecting the fire
 
-Listen for a hiss and watch for embers streaming out of the fire. Flash near camp to break the pull, or flash while exploring to repel nearby creatures. The lantern takes 18 seconds to recharge. Ruins hide supply caches that restore a heart and recharge the lantern. Ordinary wood returns every second dawn.
+A dry fire at 70% or higher keeps creatures from draining it. The notch on the fire meter marks that threshold. A fresh log restores up to 29 percentage points, interrupts an active drain and drives nearby creatures back. Away from camp, the lantern gives you a way to escape. It takes 18 seconds to recharge.
+
+Build a rain shelter at camp with two wood before the second night. The first rain arrives 24 seconds into the second day, or immediately if you skip to dusk. Exposed flames sputter, the safe circle shrinks and rain puts the fire out. A storm soaks it even faster. The shelter keeps the fire dry for the rest of the run. You still need fuel. Saves from earlier versions that have reached day two or later get a shelter automatically.
+
+Use three logs for a stone ring that slows fuel consumption, three for a larger wood rack, or four for watch lights that widen the protected circle. The upgrades become permanent for the current run.
+
+Ruins hide supply caches that restore a heart and recharge the lantern. Ordinary wood returns every second dawn.
 
 The game includes lightning, sudden sounds and pursuit. Reduced motion is available under Pause → Settings. It disables lightning flashes, camera bob and impact shake. The lantern and campfire still emit changing light.
 
@@ -47,7 +53,7 @@ npm test
 
 The build writes a standalone index.html using src, art, LICENSE and licenses. The main branch holds the editable source. GitHub Pages serves the standalone game, favicon, Apple touch icon and social preview from the gh-pages branch. Rebuild and test before deploying an update to that branch. To self-host, place the contents of site and art/icon.svg alongside index.html. Rename icon.svg to favicon.svg. For a local preview server, run `python3 -m http.server 8080` in this folder and visit [localhost](http://localhost:8080/).
 
-The tests cover the guided first night, creature footfalls, seeded terrain, collisions, resource collection, persistence, upgrades, creature attacks, lantern defense, extinction, seven nights and the embedded volume data. They accelerate the game clock and position the player at supplies for the campaign test.
+The tests cover the guided first night, gathering wood before rain, shelter construction, weather exposure, creature footfalls, fire defenses, seeded terrain, collisions, resource collection, persistence, upgrades, creature attacks, lantern defense, extinction, seven nights and the embedded volume data. They accelerate the game clock and position the player at supplies for the campaign test.
 
 ## Fire and environment
 

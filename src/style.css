@@ -558,6 +558,7 @@ dialog .option {
 dialog .guide {
   text-align: left;
 }
+.forecast,
 .guide b {
   color: var(--warm);
 }
@@ -743,6 +744,7 @@ dialog .guide {
 }
 
 #drain {
+  text-wrap: balance;
   opacity: 1;
   color: #ffdab9;
   text-shadow:
@@ -864,5 +866,49 @@ dialog .guide {
   }
   #instruction {
     font-size: 12px;
+  }
+}
+
+#flamestat .bar {
+  position: relative;
+}
+#flamestat .bar::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 var(--ward);
+  width: 1px;
+  background: #fff4dd;
+  box-shadow: 0 0 1px 1px #27160977;
+}
+@media (orientation: landscape) and (max-height: 480px) and (min-width: 590px) {
+  dialog:has(.upgrades) {
+    width: min(720px, 94vw);
+    padding: 14px 21px;
+  }
+  dialog:has(.upgrades) :is(h2, p) {
+    margin: 0 0 4px;
+  }
+  dialog:has(.upgrades) p {
+    font-size: 14px;
+  }
+  .upgrades,
+  .campButtons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px 10px;
+  }
+  .upgrades {
+    margin-top: 10px;
+  }
+  dialog .upgrades button.option {
+    margin: 0;
+    padding: 9px 11px;
+  }
+  dialog .campButtons button {
+    margin-top: 10px;
+    min-height: 44px;
+  }
+  .campButtons button:only-child {
+    grid-column: 1/-1;
   }
 }

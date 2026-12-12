@@ -207,22 +207,27 @@ export function makeWorld(seed) {
     grid,
   }
 }
-export function resolve(p, w) {
+function avoid(p, o) {
+  const d = distance(p, o),
+    r = o.r + 0.27
+  if (d >= r) return
+  if (!d) {
+    p.x += r
+    return
+  }
+  p.x += (p.x - o.x) * (r / d - 1)
+  p.z += (p.z - o.z) * (r / d - 1)
+}
+export function resolve(p, w, posts = []) {
   const col = Math.floor(p.x / 6),
     row = Math.floor(p.z / 6)
   for (let i = col - 1; i <= col + 1; i++)
     for (let j = row - 1; j <= row + 1; j++) {
       const group = w.grid.get(i * 1000 + j)
       if (!group) continue
-      for (const o of group) {
-        const d = distance(p, o),
-          r = o.r + 0.27
-        if (d < r && d > 0) {
-          p.x += (p.x - o.x) * (r / d - 1)
-          p.z += (p.z - o.z) * (r / d - 1)
-        }
-      }
+      for (const o of group) avoid(p, o)
     }
+  for (const post of posts) avoid(p, post)
   let d = reach(p)
   if (d > radius) {
     p.x *= radius / d

@@ -33,12 +33,19 @@ export function shadowMap(renderer, scene, u, material, phone) {
   })
   light.layers.set(1)
   let key,
+    canopy = -1,
     height = -1
   return (world, p) => {
     focus.set(p.x, 0, p.z)
     const dir = u.lightDir.value
-    if (origin.distanceToSquared(focus) < 22 && key === world && Math.abs(height - dir.y) < 0.076)
+    if (
+      origin.distanceToSquared(focus) < 22 &&
+      key === world &&
+      canopy === u.roof.value &&
+      Math.abs(height - dir.y) < 0.076
+    )
       return
+    canopy = u.roof.value
     height = dir.y
     key = world
     origin.copy(focus)

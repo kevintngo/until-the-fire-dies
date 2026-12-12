@@ -1,4 +1,17 @@
-import { random, TAU, clamp, point, distance, resolve, reach, sin, cos, max, min } from './world.js'
+import {
+  random,
+  TAU,
+  clamp,
+  smooth,
+  point,
+  distance,
+  resolve,
+  reach,
+  sin,
+  cos,
+  max,
+  min,
+} from './world.js'
 export const weather = ['Clear', 'Rain', 'Storm', 'Snow', 'Storm', 'Snow', 'Storm']
 const days = [55, 42, 40, 38, 36, 34, 32],
   nights = [44, 48, 51, 55, 59, 63, 68]
@@ -6,11 +19,32 @@ export const rules = [
   { name: 'Stone ring', cost: 3, detail: 'Use 22% less fuel.' },
   { name: 'Wood rack', cost: 3, detail: 'Carry seven logs instead of four.' },
   { name: 'Watch lights', cost: 4, detail: 'Extend the safe circle by three meters.' },
+  { name: 'Rain shelter', cost: 2, detail: 'Keep the fire dry for the entire run.' },
 ]
-export const fireRadius = (g) => 2.12 + 4.18 * Math.sqrt(g.fire / 100) + (g.built[2] ? 3 : 0)
+export const wardThreshold = 70
+export const roofPosts = [-1, 1].flatMap((side) =>
+  [-1, 1].map((end) => ({ x: side * 1.43, z: end * 1.25, r: 0.082 })),
+)
+function rainStart(g) {
+  const sky = weather[g.day]
+  if (sky !== 'Rain' && sky !== 'Storm') return Infinity
+  if (g.dark || weather[g.day - 1] === 'Rain') return -2
+  return sky === 'Rain' ? 24 : 14
+}
+export const rainIn = (g) => max(0, rainStart(g) - g.elapsed)
+export function rainfall(g) {
+  const elapsed = g.elapsed - rainStart(g)
+  if (elapsed <= 0) return 0
+  return (weather[g.day] === 'Storm' ? 1 : 0.75) * smooth(elapsed / 2)
+}
+export const exposure = (g) => (g.built[3] ? 0 : rainfall(g))
+export const fireStrength = (g) => Math.sqrt(g.fire / 100) * (1 - 0.47 * exposure(g))
+export const fireRadius = (g) => 2.12 + 4.18 * fireStrength(g) + (g.built[2] ? 3 : 0)
+export const protectedFire = (g) => g.fire >= wardThreshold && !exposure(g)
 export const capacity = (g) => (g.built[1] ? 7 : 4)
 export const duration = (g) => (g.dark ? nights : days)[g.day]
-export const nextCost = (g) => (g.dark ? 1.06 + 0.144 * g.day : 0.277) * (g.built[0] ? 0.78 : 1)
+export const nextCost = (g) =>
+  (g.dark ? 1.06 + 0.144 * g.day : 0.277) * (g.built[0] ? 0.78 : 1) + 6.4 * exposure(g) ** 2
 export function createGame(world, emit = () => {}, save = null) {
   const p = save?.p || { x: 0, z: 3.25, yaw: 0, pitch: -0.158 },
     rng = random(world.seed + 891)
@@ -23,7 +57,7 @@ export function createGame(world, emit = () => {}, save = null) {
     age: 0,
     fire: 71,
     wood: 1,
-    built: [false, false, false],
+    built: rules.map(() => false),
     health: 3,
     breath: 1,
     flare: 0,
@@ -46,6 +80,7 @@ export function createGame(world, emit = () => {}, save = null) {
     ...save,
     p,
   }
+  if (g.built.length === 3) g.built.push(g.day > 0)
   const spent = new Set(g.spent)
   let lastStep = -1,
     lastAlert = -13,
@@ -75,14 +110,36 @@ export function createGame(world, emit = () => {}, save = null) {
       lastAlert = g.age
     }
   }
+  function frighten(e, seconds, fromFire) {
+    e.wind = 0
+    e.recoil = 1
+    e.fromFire = fromFire
+    e.fear = max(e.fear, seconds)
+  }
+  function breakPull(text) {
+    g.siphon = 0
+    g.thief = -1
+    message(text)
+    if (g.lesson === 5) advance(6)
+  }
   function feed() {
     if (reach(p) > 3.35) return message('Move closer to the fire')
     if (g.wood < 1) return message('Gather wood beyond the circle')
-    if (g.fire > 96) return message('The fire is full')
+    if (g.fire > 96 && g.siphon === 0) return message('The fire is full')
     g.fire = min(100, g.fire + 29)
     g.wood--
     g.feed = 1
     emit('fuel')
+    const pull = g.thief
+    let fled = false
+    for (const [i, e] of g.enemies.entries()) {
+      if (i !== pull && reach(e) > fireRadius(g) + 6) continue
+      frighten(e, 2.2, true)
+      fled = true
+    }
+    if (g.siphon > 0) breakPull('The flames break its grip')
+    else if (fled) message('The fire drives them back')
+    if (fled) emit('recoil')
     if (g.lesson === 1) {
       if (g.total > 0) prepareForNight()
       else advance(2)
@@ -96,6 +153,14 @@ export function createGame(world, emit = () => {}, save = null) {
     if (!rules[i] || g.built[i] || reach(p) > 3.4 || g.wood < rules[i].cost) return false
     g.wood -= rules[i].cost
     g.built[i] = true
+    if (i === 3) {
+      if (g.siphon > 0 && protectedFire(g)) {
+        const thief = g.enemies[g.thief]
+        if (thief) frighten(thief, 1.6, true)
+        breakPull('The flames break its grip')
+      }
+      message('The fire is sheltered')
+    }
     emit('wood')
     return true
   }
@@ -104,17 +169,11 @@ export function createGame(world, emit = () => {}, save = null) {
     g.flare = 1
     g.cool = 18
     if (g.siphon > 0 && reach(p) < fireRadius(g) + 4) {
-      g.siphon = 0
-      g.thief = -1
-      message('The grip breaks')
+      if (g.enemies[g.thief]) frighten(g.enemies[g.thief], 4.6, false)
+      breakPull('The grip breaks')
     }
-    for (const e of g.enemies)
-      if (distance(e, p) < 16) {
-        e.fear = 4.6
-        e.wind = 0
-      }
+    for (const e of g.enemies) if (distance(e, p) < 16) frighten(e, 4.6, false)
     emit('flare')
-    if (g.lesson === 5 && g.siphon === 0) advance(6)
   }
   function spawn(i) {
     const a = p.yaw + (i ? (TAU * i) / 3 : 0) + (rng() - 0.5) * 0.77
@@ -148,7 +207,11 @@ export function createGame(world, emit = () => {}, save = null) {
         spent.clear()
         for (const i of g.spent) spent.add(i)
       }
-      message('Dawn · strength restored')
+      message(
+        g.day === 1 && !g.built[3]
+          ? 'Rain is coming. Build a shelter at camp.'
+          : 'Dawn · strength restored',
+      )
     } else {
       if (g.lesson && g.lesson < 4) advance(4)
       g.dark = true
@@ -157,7 +220,7 @@ export function createGame(world, emit = () => {}, save = null) {
       emit('call')
       message(
         g.day === 0
-          ? 'Stay in the light. Flash to drive them back.'
+          ? 'Keep the fire at ' + wardThreshold + '% to prevent a drain.'
           : 'Night ' + (g.day + 1) + ' · ' + weather[g.day],
       )
     }
@@ -217,7 +280,7 @@ export function createGame(world, emit = () => {}, save = null) {
       if (g.ended) return
     }
     const wx = weather[g.day]
-    if (wx === 'Storm' && (weatherClock -= dt) < 0) {
+    if (wx === 'Storm' && rainfall(g) > 0.8 && (weatherClock -= dt) < 0) {
       g.skyflash = 0.52
       weatherClock = 6 + rng() * 12
       emit('thunder')
@@ -232,7 +295,7 @@ export function createGame(world, emit = () => {}, save = null) {
     const d = (dt * speed) / max(1, Math.hypot(input.x, input.z))
     p.x += (sin(p.yaw) * input.z + cos(p.yaw) * input.x) * d
     p.z += (-cos(p.yaw) * input.z + sin(p.yaw) * input.x) * d
-    resolve(p, world)
+    resolve(p, world, g.built[3] ? roofPosts : [])
     g.walkRate += (m - g.walkRate) * (1 - Math.exp(-dt * 11))
     g.walk += dt * m * speed * 0.634
     if (m > 0.1 && Math.floor(g.walk) !== lastStep) {
@@ -271,7 +334,8 @@ export function createGame(world, emit = () => {}, save = null) {
       }
     if (g.lesson === 3 && dist <= 3.35) prepareForNight()
     if (!g.dark) return
-    const safe = fireRadius(g)
+    const safe = fireRadius(g),
+      strong = protectedFire(g)
     if (g.siphon > 0) {
       g.siphon = max(0, g.siphon - dt)
       if (g.siphon === 0) {
@@ -281,7 +345,7 @@ export function createGame(world, emit = () => {}, save = null) {
           advance(4)
         } else message('The creature took some of your fire')
       }
-    } else if (g.elapsed >= g.nextPull && g.elapsed < duration(g) - 6 && dist < safe + 2) {
+    } else if (!strong && g.elapsed >= g.nextPull && g.elapsed < duration(g) - 6 && dist < safe + 2) {
       let best = -Infinity,
         thief = -1
       for (let [i, e] of g.enemies.entries()) {
@@ -307,26 +371,37 @@ export function createGame(world, emit = () => {}, save = null) {
       const far = distance(p, e)
       const angle = Math.atan2(p.x - e.x, p.z - e.z)
       const draining = g.thief === i
-      const hunt = dist > safe - 0.15 && !draining
+      const hunt = dist > safe && !draining
+      const near = reach(e)
+      e.recoil = max(0, (e.recoil || 0) - dt * 1.63)
+      if (
+        e.fear <= 0 &&
+        !draining &&
+        (near < safe + 0.48 || (!hunt && e.wind > 0) || (strong && near < safe + 1.35))
+      ) {
+        frighten(e, strong ? 1.42 : 0.89, true)
+        if (far < 15) emit('recoil')
+      }
       const a = g.age * (i % 2 ? 0.37 : -0.32) + e.phase
       let dx = p.x - e.x,
         dz = p.z - e.z
       if (!hunt) {
         const target =
           g.lesson === 4 && e.approach != null
-            ? point(e.approach, safe + 0.91)
+            ? point(e.approach, safe + (strong ? 1.76 : 0.91))
             : draining
               ? point(Math.atan2(e.x, -e.z), safe + 0.7)
-              : point(a, safe + 0.88 + 1.42 * (1 + sin(g.age * 1.76 + i)))
+              : point(a, safe + (strong ? 2.28 : 0.88) + 1.42 * (1 + sin(g.age * 1.76 + i)))
         dx = target.x - e.x
         dz = target.z - e.z
       }
       let v = (1.96 + g.day * 0.208 + e.type * 0.42) * (hunt ? 1.12 : 1.02)
       if (e.fear > 0) {
-        e.fear -= dt
-        dx = -sin(angle)
-        dz = -cos(angle)
-        v = 4.3
+        e.fear = max(0, e.fear - dt)
+        const retreat = e.fromFire ? Math.atan2(e.x, e.z) : angle + Math.PI
+        dx = sin(retreat)
+        dz = cos(retreat)
+        v = (e.fromFire ? 3.57 : 4.3) * (1 - 0.76 * e.recoil ** 3)
       } else if (e.wind > 0) {
         e.wind -= dt
         v = 0.26
@@ -341,6 +416,7 @@ export function createGame(world, emit = () => {}, save = null) {
               return
             }
           }
+          e.fromFire = false
           e.fear = 1.52
         }
       } else if (far < 2.46 && hunt && g.hurt <= 0) {

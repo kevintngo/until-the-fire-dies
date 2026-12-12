@@ -7,7 +7,7 @@ import { pit, camp, bundle, upgrade, ruin, monster } from './camp.js'
 import { campfire, weatherfx } from './fire.js'
 import { air } from './atmos.js'
 import { TAU, cos, sin, ground, distance, smooth } from './world.js'
-import { fireRadius, weather, duration } from './game.js'
+import { fireRadius, weather, duration, fireStrength, rainfall, exposure } from './game.js'
 export async function createView(canvas, phone) {
   const render = new T.WebGLRenderer({
     canvas,
@@ -92,7 +92,8 @@ export async function createView(canvas, phone) {
     ring.add(stone)
   }
   scene.add(ring)
-  const built = [ring, fixed(upgrade(1)), fixed(upgrade(2))]
+  const built = [ring, fixed(upgrade(1)), fixed(upgrade(2)), fixed(upgrade(3))]
+  built[3].layers.enable(1)
   const flora = []
   function plants(name, geo, n) {
     batch(name, geo, n)
@@ -167,12 +168,13 @@ export async function createView(canvas, phone) {
       )
     }
     const shake = e.wind > 0 ? 0.049 : 0.004
-    const bob = pitch
+    const recoil = e.recoil || 0
+    const bob = pitch - 0.41 * recoil
     place(id + 0, x + sway * cos(a), y, z - sway * sin(a), scale, a, bob, -sway + 0.028 * sin(t * 1.4))
     const head = transform(
       0.092 * sin(t * 1.31),
-      0.178 + 0.055 * cos(t * 2) - 0.094 * impact + shake * sin(t * 38),
-      0.624 + 0.073 * sin(t * 1.33) + 0.52 * wind,
+      0.178 + 0.212 * recoil + 0.055 * cos(t * 2) - 0.094 * impact + shake * sin(t * 38),
+      0.624 - 0.252 * recoil + 0.073 * sin(t * 1.33) + 0.52 * wind,
     )
     const tilt = 0.054 + 0.237 * sin(0.72 * t + e.phase) + shake * 2 * cos(t * 39) - sway
     place(id + 1, ...head.toArray(), scale * 1.15, ahead, 0.194 + bob, tilt)
@@ -388,14 +390,14 @@ export async function createView(canvas, phone) {
       0.52 + 0.038 * sin(t * 2.81) + 0.17 * v * sin(g.walk * 3),
       -0.104 + v * 0.092 * cos(g.walk * 3),
     )
-    const f = menu ? 0.963 : Math.sqrt(g.fire / 100)
+    const sputter = exposure(g) * (0.34 + 0.14 * sin(8.65 * t) + 0.077 * sin(17.6 * t))
+    const f = menu ? 0.963 : fireStrength(g) * (1 - sputter)
     const reserve = fireRadius(g)
     u.t.value = t
     u.menu.value = +menu
     u.safe.value = reserve
     u.reserveHeat.value +=
-      (f * (1 - 0.106 * u.wet.value) - u.reserveHeat.value) *
-      (menu || !warm || f === 0 ? 1 : 1 - Math.exp(-dt * 6.3))
+      (f - u.reserveHeat.value) * (menu || !warm || f === 0 ? 1 : 1 - Math.exp(-dt * 6.3))
     u.heat.value =
       f *
       (g.siphon > 0 ? 0.766 : 0.964) *
@@ -408,7 +410,8 @@ export async function createView(canvas, phone) {
       : (0.42 + 0.58 * smooth(g.elapsed / 5)) * (1 - smooth((g.elapsed - duration(g) + 14) / 14))
     u.day.value = menu ? 0 : daylight
     u.night.value = +g.dark
-    u.wet.value = menu ? 0 : wx === 'Storm' ? 1 : wx === 'Rain' ? 0.75 : 0
+    u.wet.value = menu ? 0 : rainfall(g)
+    u.roof.value = +!!g.built[3]
     u.snow.value = +(!menu && wx === 'Snow')
     u.flash.value = reduce ? 0 : g.skyflash * (0.67 + 0.32 * cos(g.skyflash * 23))
     u.shine.value = menu ? 0 : 0.966 - 0.51 * daylight
@@ -426,8 +429,8 @@ export async function createView(canvas, phone) {
     }
     fx.reset()
     grow(p, world)
+    built.forEach((o, i) => (o.visible = !!g.built[i]))
     shadow(world, p)
-    built.forEach((o, i) => (o.visible = g.built[i]))
     if (menu) {
       const k = smooth((sin(t * 0.88 + 0.46) - 0.115) * 2.46) * (cos(t * 5.72) > 0.987 ? 0.045 : 1)
       const x = portrait ? 2.22 : 4.44,
@@ -510,6 +513,17 @@ export async function createView(canvas, phone) {
             0.62,
             0.21,
           )
+      }
+      if (g.feed > 0 && g.dark) {
+        const life = 1 - g.feed
+        const radius = 1.1 + (reserve + 2.5) * life
+        for (let j = 0; j < 123; j++) {
+          const angle = j * 2.4
+          const x = radius * cos(angle),
+            z = radius * sin(angle)
+          const y = ground(x, z) + 0.14 + sin(life * 3.14) * (0.52 + 0.38 * sin(j * 8))
+          fx.dot(x, y, z, 0.036, g.feed * 1.85, g.feed * 0.72, g.feed * 0.18)
+        }
       }
       for (let j = 0; j < 104; j++) {
         let a = (j * TAU) / 104,

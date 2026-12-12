@@ -11,7 +11,7 @@ float hash(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711056,.00583715))));
 const shared =
   noise +
   `
-uniform float t,day,flash,wet,snow,heat,burst,wild,shine,safe,menu,night;
+uniform float t,day,flash,wet,snow,heat,burst,wild,shine,safe,menu,night,roof;
 uniform vec3 flame,lightDir,front;
 uniform mat3 basis;
 uniform vec2 slope;
@@ -78,6 +78,7 @@ export async function lighting(phone) {
     'day',
     'flash',
     'wet',
+    'roof',
     'snow',
     'heat',
     'reserveHeat',
@@ -160,6 +161,8 @@ export async function lighting(phone) {
      float moss=0.,puddle=0.,occ=1.,fireVis=1.;
      vec3 emit=vec3(0.);
      float r=length(P.xz);
+     float cover=roof*(1.-smoothstep(1.42,1.78,max(abs(P.x)*.91,abs(P.z))))*step(P.y,2.51);
+     float dampness=wet*(1.-cover);
      float biome=smoothstep(.06,.94,.44+.33*sin(.117*P.x+.154*P.z)+.19*cos(.21*P.z-.03*P.x)-.112*P.y);
      if(leaf){
        vec2 tile=id==5?vec2(0.,1.):id==6?vec2(1.):id==21?vec2(1.,0.):vec2(0.);
@@ -189,7 +192,7 @@ export async function lighting(phone) {
        vec2 mask=texture2D(contact,q/206.+.5).rg;
        occ*=.244+.756*mask.r;
        fireVis=.179+.821*mask.g;
-       puddle=wet*smoothstep(.55,.694,fb(q*.572)+.09*n(q*3.3)-.15*moss+.09*damp);
+       puddle=dampness*smoothstep(.55,.694,fb(q*.572)+.09*n(q*3.3)-.15*moss+.09*damp);
        float fen=biome*smoothstep(.79,1.88,-P.y)*smoothstep(.87,.999,normalWS.y)*(1.-snow);
        puddle=max(puddle,smoothstep(.24,.69,fen+.189*n(q*1.92)));
        normalWS=surface(normalWS,uv,texture2D(loamNMap,uv).rgb,.89-.43*wet);
@@ -284,7 +287,7 @@ export async function lighting(phone) {
      float up=sat(.48+.52*Nw.y);
      if(snow>0. && d>1. && id!=14 && id!=7 && id!=8 && id!=9 && id!=10){
        float mask=smoothstep(.42,.89,Nw.y+.42*(n(P.xz*2.2)-.5)+detail*.24)*smoothstep(1.,5.,r);
-       float blend=snow*mask*(leaf?.56:1.);
+       float blend=snow*(1.-cover)*mask*(leaf?.56:1.);
        if(id==1||id==19||id==20)blend*=smoothstep(.13,.78,abs(N.y));
        occ*=1.-.19*blend;
        albedo=mix(albedo,vec3(.615,.687,.772)*(.81+.193*n(P.xz*6.5)+.149*detail),blend);
@@ -309,14 +312,14 @@ export async function lighting(phone) {
      float firePower=(heat+burst*.38)*min(2.81,7.67/(1.+.78*fd*fd));
      float glare=pow(sat(dot(Nw,normalize(L-ray))),31.);
      vec3 warm=vec3(1.05,.446,.137);
-     col+=fireVis*firePower*warm*(al*(.415+.9*lit)+glare*(.103+.24*wet)+.058*rim);
+     col+=fireVis*firePower*warm*(al*(.415+.9*lit)+glare*(.103+.24*dampness)+.058*rim);
      if(r<6.) {
        vec3 lamp=vec3(2.315,.654,1.389)-P;
        col+=al*warm*min(1.62,.29/(.02+dot(lamp,lamp)))*(.21+.82*sat(dot(Nw,normalize(lamp))));
      }
      vec3 V=reflect(ray,Nw);
-     col+=sun*exposure*pow(sat(dot(V,lightDir)),36.)*(.058+wet*.38);
-     col+=wet*vec3(.028,.072,.099)*rim;
+     col+=sun*exposure*pow(sat(dot(V,lightDir)),36.)*(.058+dampness*.38);
+     col+=dampness*vec3(.028,.072,.099)*rim;
      if(puddle>.01){
        vec2 pos=P.xz*2.4;
        vec2 local=fract(pos)-.5;
@@ -342,6 +345,8 @@ export async function lighting(phone) {
      if(id==12&&r<1.6)col*=.55+.45*smoothstep(0.,.176,P.y);
      col*=occ;
      if(id==2 && menu<.5){
+       float surge=r-1.1-(safe+2.5)*(1.-burst);
+       col+=vec3(1.,.392,.09)*.74*burst*night*exp(-surge*surge*2.4)*(.57+.69*n(P.xz*2.));
        float band=abs(r-safe+.18*(n(P.xz*1.6)-.5));
        col+=vec3(1.,.452,.142)*(.092*exp(-band*2.)+.17*exp(-band*14.))*night*(.27+.93*n(P.xz*4.));
      }

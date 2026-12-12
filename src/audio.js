@@ -1,5 +1,5 @@
 import { cos, sin, clamp, reach } from './world.js'
-import { weather } from './game.js'
+import { weather, rainfall, exposure } from './game.js'
 export function audio() {
   let ctx,
     master,
@@ -131,6 +131,7 @@ export function audio() {
       play('steps', drive * 0.29, pan, v * 0.67, 0.65 * (index % 4), 0.359, 0.037)
       if (index % 6 === 1) play('groan', drive * 0.51, pan * 0.83, v * 0.92)
     }
+    if (k === 'recoil') play('groan', 0.46, 0, v * 1.18)
     if (k === 'thunder') play(k, 0.823, 0.33, v, 0, 0, 0.285)
     if (k === 'fuel' || k === 'wood' || k === 'flare') play(k, 0.64, 0, v)
     if (k === 'attack') play(k, 0.79, 0, v)
@@ -160,9 +161,11 @@ export function audio() {
       }
     }
     const mix = {
-      fire: menu ? 0.425 : (0.83 / (1 + (d / 4.28) ** 2)) * (0.4 + (0.6 * g.fire) / 100),
+      fire: menu
+        ? 0.425
+        : (0.83 / (1 + (d / 4.28) ** 2)) * (0.4 + (0.6 * g.fire) / 100) * (1 - 0.58 * exposure(g)),
       wind: 0.265 + (storm === 'Snow' ? 0.213 : 0),
-      rain: ['Storm', 'Rain'].includes(storm) ? 0.412 : 0,
+      rain: rainfall(g) * (0.46 - (g.built[3] ? 0.16 * clamp(3.1 - d) : 0)),
       dawn: g.dark || menu ? 0 : 0.191,
     }
     for (let [k, v] of Object.entries(beds))

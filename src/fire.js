@@ -54,14 +54,18 @@ export function campfire(scene, u, small) {
       depthWrite: false,
       vertexShader: ` varying vec2 st;void main(){st=uv;vec4 p=viewMatrix*vec4(0.,3.7,0.,1.);p.xy+=position.xy;gl_Position=projectionMatrix*p;}`,
       fragmentShader: `
-    varying vec2 st;uniform sampler2D grainTex;uniform float t,heat;
+    varying vec2 st;uniform sampler2D grainTex;uniform float t,heat,wet,roof;
     void main(){
       vec2 p=st*vec2(3.6,5.)+vec2(.0,-t*.96);
       float a=texture2D(grainTex,p/256.).r+.54*texture2D(grainTex,p*2.6/256.).g+.23*texture2D(grainTex,p*6.3/256.).g;
       float x=st.x-.5+st.y*.15+.073*sin(t*1.66-st.y*4.)+a*.06;
       float den=.134+st.y*.22;
       float s=exp(-x*x/(den*den))*(1.-st.y)*smoothstep(.0,.125,st.y);
-      gl_FragColor=vec4(mix(vec3(.88,.37,.119),vec3(.19,.211,.22),smoothstep(.0,.37,st.y)),.56*heat*s*smoothstep(.43,1.37,a));
+      float steam=wet*(1.-roof);
+      vec3 smoke=mix(vec3(.88,.37,.119),vec3(.19,.211,.22),smoothstep(.0,.37,st.y));
+      smoke=mix(smoke,vec3(.62,.677,.68),steam*(1.-smoothstep(.12,.52,st.y)));
+      float vapor=steam*(1.-smoothstep(.14,.51,st.y))*.73*smoothstep(.0,.08,heat);
+      gl_FragColor=vec4(smoke,(.56*heat+vapor)*s*smoothstep(.43,1.37,a));
     }`,
     }),
   )
@@ -157,7 +161,7 @@ export function weatherfx(scene, u, small) {
       transparent: true,
       depthWrite: false,
       vertexShader: `
-  uniform float t,wet,flash;varying float a;
+  uniform float t,wet,flash,roof;varying float a;
   void main(){
     vec3 v=vec3(29.,17.,31.);
     vec3 p=fract(position)*v;
@@ -166,6 +170,7 @@ export function weatherfx(scene, u, small) {
     p+=vec3(.086,.54,-.054)*head*(.46+position.y);
     vec4 q=viewMatrix*vec4(p,1.);
     a=(.12+.88*head)*wet*(.227+flash*.35)*smoothstep(.66,3.,-q.z);
+    if(roof>.5&&abs(p.x)<1.82&&abs(p.z)<1.64&&p.y<3.66-.55*abs(p.x))a=0.;
     gl_Position=projectionMatrix*q;
   }`,
       fragmentShader: 'varying float a;void main(){gl_FragColor=vec4(.68,.846,.94,a);}',
@@ -178,7 +183,20 @@ export function weatherfx(scene, u, small) {
   let flakes = Array.from({ length: small ? 846 : 1520 }, () => [r() * 28, r() * 14, r() * 28, r()])
   return (p, t, dot) => {
     rain.visible = u.wet.value > 0.035
+    const roof = u.roof.value
     if (rain.visible) {
+      if (roof && Math.hypot(p.x, p.z) < 14) {
+        for (let i = 0; i < 72; i++) {
+          const side = i % 2 === 0 ? 1 : -1
+          const k = (i * 0.618) % 1,
+            age = (t * (0.75 + 0.23 * k) + i * 0.153) % 1
+          const z = 3.22 * (k - 0.5)
+          const y = 2.588 - age * age * 3.87
+          if (y < 0) continue
+          const c = (0.24 + 0.27 * k) * u.wet.value
+          dot(side * (1.79 + age * 0.156), y, z, 0.021, c * 0.9, c * 0.95, c)
+        }
+      }
       for (const [x, z, k] of splats) {
         const age = (t * 2.74 + k * 9.97) % 1
         if (age > 0.438) continue
@@ -186,6 +204,7 @@ export function weatherfx(scene, u, small) {
           b = p.z + ((z + 24000 - p.z) % 12) - 6
         const y = ground(a, b) + 0.024 + age * (0.84 - 1.92 * age),
           c = 0.52 * (1 - 2.2 * age) * u.wet.value
+        if (roof && Math.abs(a) < 1.81 && Math.abs(b) < 1.64) continue
         if (a * a + b * b > 1.4) dot(a, y, b, 0.023 + k * 0.016, c * 0.68, c * 0.84, c)
       }
     }
@@ -196,6 +215,7 @@ export function weatherfx(scene, u, small) {
       const x = p.x + ((a + sin(t + h * 46) + t * 0.36 - p.x + 28000) % 28) - 14,
         z = p.z + ((c + cos(t * 0.46 + a) + 28000 - p.z) % 28) - 14
       const y = ((b + 14000 + p.y - ((t * (0.64 + h * 1.13)) % 14)) % 14) - 6
+      if (roof && Math.abs(x) < 1.82 && Math.abs(z) < 1.64 && y < 3.66 - 0.55 * Math.abs(x)) continue
       if (snow > 0.05) dot(x, y, z, 0.022 + h * 0.041, 0.65 * snow, 0.81 * snow, 0.91 * snow)
       else dot(x, y, z, 0.018 + h * 0.017, 0.184, 0.226, 0.241)
     }

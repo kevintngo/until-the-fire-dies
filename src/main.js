@@ -1,5 +1,15 @@
 import { tutorial } from './lesson.js'
-import { createGame, duration, weather, capacity, fireRadius, rules } from './game.js'
+import {
+  createGame,
+  duration,
+  weather,
+  capacity,
+  fireRadius,
+  rules,
+  rainIn,
+  exposure,
+  wardThreshold,
+} from './game.js'
 import { makeWorld, clamp, reach } from './world.js'
 import { createView } from './view.js'
 import { audio } from './audio.js'
@@ -10,6 +20,7 @@ const nav = document.querySelector('nav'),
   canvas = document.querySelector('canvas')
 const phone = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 1 || innerWidth < 660
 let touch = phone
+$('fill').parentElement.style.setProperty('--ward', wardThreshold + '%')
 const sound = audio()
 const guide = tutorial(sound)
 const fileKey = 'until.the.fire.dies.v1'
@@ -174,11 +185,13 @@ function open(which) {
         trigger +
         ' ' +
         (touch ? 'Camp' : 'C') +
-        ' to build upgrades or wait for dusk.</p><p><b>Stay in the light.</b> The creatures cannot cross the glowing circle. ' +
-        trigger +
+        ' to build upgrades or wait for dusk.</p><p><b>Beat the rain.</b> Before the second night, spend two wood at camp on a rain shelter. Rain shrinks the circle and puts the fire out. A roof lasts the entire run.</p><p><b>Keep the flames high.</b> Creatures fear the light. At ' +
+        wardThreshold +
+        '% or higher, a dry fire stops them from draining heat. If embers stream toward a creature, add a log to drive it back or ' +
+        trigger.toLowerCase() +
         ' ' +
         (touch ? 'Flash' : 'Space') +
-        ' to frighten them away. Flash near the fire when you see embers streaming towards a creature. The lantern recharges in 18 seconds.</p><p>Progress saves on this device. Includes sudden sounds and lightning.</p></div>' +
+        ' to flash your lantern. You can also flash away from camp to escape. The lantern recharges in 18 seconds.</p><p>Progress saves on this device. Includes sudden sounds and lightning.</p></div>' +
         btn('close', 'Back', 'primary')
       break
     case 'pause':
@@ -207,8 +220,17 @@ function open(which) {
       break
     case 'camp':
       title = 'Camp'
-      content = '<p>' + g.wood + ' wood · Fire at ' + Math.ceil(g.fire) + '%</p>'
-      for (let [i, r] of rules.entries()) {
+      content = '<p>' + g.wood + ' wood · Fire at ' + Math.max(1, Math.floor(g.fire)) + '%</p>'
+      if (!g.built[3] && Number.isFinite(rainIn(g)))
+        content +=
+          '<p class="forecast">' +
+          (rainIn(g) > 0
+            ? 'Rain in ' + Math.ceil(rainIn(g)) + 's. Build a shelter before dusk.'
+            : 'Rain is putting the fire out. Build a shelter now.') +
+          '</p>'
+      content += '<div class="upgrades">'
+      for (let i of [3, 0, 1, 2]) {
+        const r = rules[i]
         const status = g.built[i] ? 'Built' : r.cost + ' wood'
         content +=
           '<button data-action="upgrade' +
@@ -223,8 +245,9 @@ function open(which) {
           status +
           '</span></button>'
       }
+      content += '</div><div class="campButtons">'
       if (!g.dark) content += btn('skip', 'Wait for dusk', 'primary')
-      content += btn('resume', 'Return to camp', g.dark ? 'primary' : '')
+      content += btn('resume', 'Return to camp', g.dark ? 'primary' : '') + '</div>'
       break
     case 'replace':
       title = 'New forest?'
@@ -242,7 +265,9 @@ function open(which) {
           ? 'Sunlight finds you alive. Seven nights survived.'
           : g.ended === 'caught'
             ? 'Flash the lantern before they strike.'
-            : 'Gather wood before dusk. One log restores 29% fire.') +
+            : exposure(g) > 0
+              ? 'Rain soaked the fire. Build a rain shelter at camp with two wood before the storm.'
+              : 'Gather wood before dusk. One log restores 29% fire.') +
         '</p><p>' +
         (won ? '7' : g.day) +
         ' nights survived · ' +
@@ -487,17 +512,22 @@ function hud() {
     d = reach(g.p),
     camp = d <= 3.35,
     cd = Math.ceil(g.cool)
+  const forecast = rainIn(g)
+  const exposed = !g.built[3] && Number.isFinite(forecast)
+  const raining = exposed && forecast <= 0
   set('night', (g.dark ? 'Night ' : 'Day ') + (g.day + 1) + ' of 7')
   set(
     'clock',
     g.lesson && g.lesson < 4
       ? 'Before nightfall'
-      : (g.dark ? 'Dawn' : 'Dusk') + ' in ' + Math.max(0, Math.ceil(duration(g) - g.elapsed)) + 's',
+      : exposed && !raining
+        ? 'Rain in ' + Math.ceil(forecast) + 's'
+        : (g.dark ? 'Dawn' : 'Dusk') + ' in ' + Math.max(0, Math.ceil(duration(g) - g.elapsed)) + 's',
   )
   set('count', g.wood + ' / ' + capacity(g))
-  set('amount', Math.ceil(g.fire) + '%')
+  set('amount', Math.max(1, Math.floor(g.fire)) + '%')
   $('fill').style.width = g.fire + '%'
-  $('flamestat').style.color = g.fire < 25 ? '#ff9774' : ''
+  $('flamestat').style.color = g.fire < 25 || raining ? '#ff9774' : ''
   show('stamina', g.breath < 0.99)
   $('stamina').firstChild.style.width = 100 * g.breath + '%'
   const wood = g.lesson === 2
@@ -510,20 +540,32 @@ function hud() {
     $('bearing').style.transform = 'rotate(' + (Math.atan2(x, z) - g.p.yaw) + 'rad)'
   }
   guide.present(sim, touch)
-  show('drain', g.siphon > 0 && !g.lesson)
+  let warning = ''
   if (g.siphon > 0) {
-    set(
-      'drain',
-      d > fireRadius(g) + 4
-        ? 'Return to stop the drain'
-        : cd
-          ? 'The fire is being drained · ' + cd + 's to recharge'
+    const fuel = camp && g.wood > 0
+    const add = touch ? 'Tap Feed fire' : 'Press E'
+    if (d > fireRadius(g) + 4) warning = 'Return to stop the drain'
+    else if (cd) warning = fuel ? add + ' to stop the drain' : 'Fire draining · Flash in ' + cd + 's'
+    else if (fuel)
+      warning = touch
+        ? 'Feed fire or Flash to stop the drain'
+        : 'Stop the drain · E to feed or Space to flash'
+    else warning = touch ? 'Tap Flash to stop the drain' : 'Press Space to stop the drain'
+  } else if (exposed && (raining || now >= toastEnd)) {
+    const cost = rules[3].cost
+    const instruction =
+      g.wood < cost
+        ? 'Gather ' + (cost - g.wood) + (g.wood ? ' more' : '') + ' wood for shelter'
+        : !camp
+          ? 'Return to camp to build a shelter'
           : touch
-            ? 'Tap Flash to stop the drain'
-            : 'Press Space to stop the drain',
-    )
+            ? 'Tap Camp to build a shelter'
+            : 'Press C to build a shelter'
+    warning = (raining ? 'Rain is putting the fire out. ' : '') + instruction
   }
-  $('toast').style.opacity = now < toastEnd && !g.siphon && !g.lesson ? '1' : '0'
+  show('drain', !!warning && !g.lesson)
+  set('drain', warning)
+  $('toast').style.opacity = now < toastEnd && !warning && !g.lesson ? '1' : '0'
   const state = [g.health, camp, cd, touch, g.age < 12, g.age < 9].join('/')
   if (lastState === state) return
   lastState = state

@@ -1,4 +1,5 @@
 import { Shape } from './shape.js'
+import { roofPosts } from './game.js'
 import { sin, cos, TAU, random } from './world.js'
 const iron = 0x424044,
   wood = 0xb69676,
@@ -56,8 +57,74 @@ export function camp() {
   s.rod([-2.31, -0.21, -2.07], [-2.44, 0.64, -2.93], [0.38, 0.341], wood, 1, 11)
   return s.geo()
 }
+function shelter(s) {
+  const rng = random(971)
+  const timber = 0xd4b080
+  const height = (x) => 3.66 - 0.55 * Math.abs(x)
+  for (const { x, z, r } of roofPosts) {
+    const side = Math.sign(x),
+      end = Math.sign(z)
+    s.tube(
+      [
+        [x, -0.13, z],
+        [x + 0.023 * side, 1.35, z],
+        [x, 2.75, z],
+      ],
+      [r * 1.28, r, r * 0.91],
+      timber,
+      1,
+      10,
+      true,
+      0.092,
+    )
+    s.rod([x, 2.06, z], [x, 2.61, z - 0.53 * end], 0.047, timber, 1)
+    s.rod([x, 2.22, z], [x - 0.52 * side, 2.73, z], 0.048, timber, 1)
+    for (const y of [0.28, 2.45]) {
+      for (let i = 0; i < 4; i++)
+        s.rod(
+          [x, y + 0.026 * i, z],
+          [x, y + 0.026 * i + 0.023, z],
+          y < 1 ? 0.113 : 0.094,
+          0xcdad80,
+          10,
+          10,
+        )
+    }
+  }
+  for (const side of [-1, 1]) {
+    s.rod([1.43 * side, 2.63, -1.58], [1.43 * side, 2.63, 1.58], 0.086, timber, 1, 10)
+    const z = side * 1.25
+    s.rod([-1.61, 2.718, z], [1.61, 2.718, z], 0.074, timber, 1, 10)
+    s.rod([0, 2.72, z], [0, 3.57, z], 0.052, timber, 1, 8)
+    for (let j = -2; j <= 2; j++) {
+      let k = j * 0.622
+      s.rod([0, 3.56, k], [1.82 * side, 2.56, k], 0.062, timber, 1, 8)
+    }
+    for (let j = 0; j < 5; j++) {
+      const x = 0.21 + j * 0.354
+      s.rod([side * x, height(x) - 0.038, -1.59], [side * x, height(x) - 0.038, 1.59], 0.041, timber, 1)
+      const stagger = j % 2 ? 0.123 : 0
+      for (let k = 0; k < 14; k++) {
+        const z = -1.64 + k * 0.245
+        const start = Math.max(-1.64, z - stagger)
+        const end = Math.min(1.64, z + 0.245 - stagger)
+        if (end <= start) continue
+        const shade = [0x847059, 0x6f6255, 0x806854, 0x918271][Math.floor(rng() * 4)]
+        s.box(
+          [side * x, height(x) + 0.053, (start + end) / 2],
+          [0.507 + rng() * 0.035, 0.054, end - start + 0.003],
+          shade,
+          1,
+          [0, rng() * 0.024, -side * (0.45 + 0.025 * rng())],
+        )
+      }
+    }
+  }
+  s.rod([0, 3.733, -1.79], [0, 3.733, 1.79], 0.096, timber, 1, 10)
+}
 export function upgrade(i) {
   const s = new Shape()
+  if (i === 3) shelter(s)
   if (i === 1) {
     for (let j = 0; j < 4; j++)
       s.rod(

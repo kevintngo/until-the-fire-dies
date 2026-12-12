@@ -94,8 +94,18 @@ export function tutorial(sound) {
       back,
       turn ? 'Turning toward camp…' : back,
       !camp ? back : g.dark ? 'Watch the edge of the light' : 'Wait for nightfall',
-      reach(p) > 7 ? back : touch ? 'Tap Flash now' : 'Press Space to flash',
-      touch ? 'Tap Camp near the fire to build' : 'Press C near the fire to build',
+      reach(p) > 7
+        ? back
+        : camp && g.wood > 0
+          ? touch
+            ? 'Tap Flash or Feed fire'
+            : 'Space to flash or E to feed the fire'
+          : touch
+            ? 'Tap Flash now'
+            : 'Press Space to flash',
+      touch
+        ? 'Save two wood for a rain shelter in Camp'
+        : 'Save two wood for a rain shelter · C at camp',
     ][stage]
     for (const [id, text] of [
       ['line', line],

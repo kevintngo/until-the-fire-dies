@@ -12,6 +12,22 @@ export function audio() {
   try {
     active = localStorage.fireSound !== 'off'
   } catch {}
+  let voice, pending
+  function narrate(name) {
+    if (voice) {
+      voice.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.015)
+      voice.src.stop(ctx.currentTime + 0.08)
+      voice = null
+    }
+    pending = active ? name : null
+    if (!pending || !ready) return
+    pending = null
+    voice = play(name, 1.21)
+    if (voice)
+      voice.src.onended = () => {
+        if (voice?.src.buffer === bank[name]) voice = null
+      }
+  }
   const start = async () => {
     if (!active || !window.AudioContext) return
     if (ctx) {
@@ -64,6 +80,7 @@ export function audio() {
       osc.start()
     }
     ready = true
+    if (pending) narrate(pending)
   }
   function play(name, vol, pan = 0, rate = 1, offset = 0, length = 0, delay = 0) {
     if (!ready || !active || !bank[name]) return
@@ -83,6 +100,7 @@ export function audio() {
     }
     src.start(t, offset)
     if (length) src.stop(t + length)
+    return { src, gain }
   }
   function beat(strength) {
     const o = ctx.createOscillator(),
@@ -105,6 +123,13 @@ export function audio() {
     if (k === 'step') {
       let id = step++ % 4
       play('steps', a ? 0.47 : 0.358, id % 2 ? 0.166 : -0.166, v * (a ? 1.07 : 0.98), id * 0.65, 0.439)
+    }
+    if (k === 'tread') {
+      const { drive, pan, heavy, index } = a
+      const rate = (heavy ? 0.79 : 1.06) * v
+      play('tread', drive * (heavy ? 0.95 : 0.74), pan * 0.93, rate)
+      play('steps', drive * 0.29, pan, v * 0.67, 0.65 * (index % 4), 0.359, 0.037)
+      if (index % 6 === 1) play('groan', drive * 0.51, pan * 0.83, v * 0.92)
     }
     if (k === 'thunder') play(k, 0.823, 0.33, v, 0, 0, 0.285)
     if (k === 'fuel' || k === 'wood' || k === 'flare') play(k, 0.64, 0, v)
@@ -140,7 +165,8 @@ export function audio() {
       rain: ['Storm', 'Rain'].includes(storm) ? 0.412 : 0,
       dawn: g.dark || menu ? 0 : 0.191,
     }
-    for (let [k, v] of Object.entries(beds)) v.setTargetAtTime(paused ? 0.02 : mix[k], t, 0.27)
+    for (let [k, v] of Object.entries(beds))
+      v.setTargetAtTime(paused ? 0.02 : mix[k] * (voice ? 0.42 : 1), t, 0.27)
     tone.gain.setTargetAtTime(
       paused ? 0.04 : menu ? 0.572 : g.dark ? 0.57 + threat * 0.59 : 0.124,
       t,
@@ -158,12 +184,14 @@ export function audio() {
     }
   }
   return {
+    narrate,
     event,
     update,
     start,
     enabled: () => active,
     toggle() {
       active = !active
+      if (!active) narrate(null)
       try {
         localStorage.fireSound = active ? 'on' : 'off'
       } catch {}

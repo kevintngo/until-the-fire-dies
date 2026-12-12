@@ -116,7 +116,7 @@ export function makeWorld(seed) {
         y: ground(x, z) - 0.076,
         scale: s * (reach(o) < 5 ? 0.61 : 0.86 + 0.27 * wet),
         angle: rng() * TAU,
-        i: kind < 0.263 + 0.43 * wet ? 0 : kind < 0.948 ? 1 : 2,
+        i: kind < 0.251 + 0.284 * wet ? 0 : kind < 0.494 + 0.299 * wet ? 3 : kind < 0.937 ? 1 : 2,
       })
   }
   for (let i = 0; i < 6; i++) {
@@ -164,8 +164,29 @@ export function makeWorld(seed) {
     remains.push({ ...pos, id, s, a: rng() * TAU })
     if (id === 'asset1' || id === 'asset5') obstacles.push({ ...pos, r: 0.41 * s })
   }
+  const scatter = random(seed + 7912)
+  for (let i = 0; i < 2130; i++) {
+    const pos = point(scatter() * TAU, 4.42 + scatter() ** 0.8 * 82)
+    if (moisture(pos.x, pos.z) < 0.47) continue
+    for (let j = 0; j < 3; j++) {
+      const x = pos.x + scatter() * 1.64 - 0.82,
+        z = pos.z + scatter() * 1.64 - 0.82
+      const y = ground(x, z)
+      bushes.push({
+        x,
+        z,
+        y: y - 0.073,
+        scale: (0.31 + scatter() * 0.94) * (y < -0.8 ? 1.19 : 0.8),
+        angle: scatter() * TAU,
+        i: j === 1 ? 0 : 3,
+      })
+    }
+  }
+  const onPath = (o, extra = 0) => o.z < 0.7 && o.z > -7.7 && Math.abs(o.x - 1.55) < 0.858 + extra
+  Object.assign(logs[0], { x: 1.55, z: -6.4, y: ground(1.55, -6.4) })
   const grid = new Map()
   for (const o of obstacles) {
+    if (o.z < -3.8 && onPath(o, o.r)) continue
     const id = Math.floor(o.x / 6) * 1000 + Math.floor(o.z / 6)
     if (!grid.has(id)) grid.set(id, [])
     grid.get(id).push(o)
@@ -173,13 +194,14 @@ export function makeWorld(seed) {
   return {
     seed,
     trees,
-    remains,
+    remains: remains.filter((o) => !onPath(o, 0.69)),
     bushes: bushes.filter(
       (b) =>
+        !onPath(b, 0.27 * b.scale) &&
         !(b.z > 1.7 && b.z < 6.83 && Math.abs(b.x + 0.63) < 2.68) &&
         !(b.z < 0 && b.z > -4.7 && b.x > 0 && b.x < 4.6 && b.i === 2),
     ),
-    stones,
+    stones: stones.filter((o) => !onPath(o, 0.68 * o.scale)),
     spots,
     logs,
     grid,

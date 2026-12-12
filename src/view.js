@@ -2,7 +2,7 @@ import { shadowMap } from './shadow.js'
 import { relief, contacts } from './scans.js'
 import * as T from 'three'
 import { lighting } from './light.js'
-import { tree, plant, vec } from './shape.js'
+import { tree, plant, vec, woodlandFloor } from './shape.js'
 import { pit, camp, bundle, upgrade, ruin, monster } from './camp.js'
 import { campfire, weatherfx } from './fire.js'
 import { air } from './atmos.js'
@@ -18,7 +18,8 @@ export async function createView(canvas, phone) {
   const camera = new T.PerspectiveCamera(68, 1, 0.06, 170),
     scene = new T.Scene()
   const { u, world: mat, sky } = await lighting(phone)
-  const geo = relief(),
+  const timber = relief(MEDIA.arbor),
+    geo = relief(),
     shadows = contacts(phone)
   u.contact = { value: shadows.tex }
   scene.add(sky, camera)
@@ -99,13 +100,16 @@ export async function createView(canvas, phone) {
     batches[name].layers.enable(1)
   }
   for (let i = 0; i < 4; i++) {
-    plants('cedar' + i, tree(i), 230)
-    plants('far' + i, tree(i, true), 460)
+    if (i < 2) plants('trunk' + i, timber['fir' + i], 191)
+    plants('cedar' + i, tree(i, timber['fir' + (i % 2)]), 230)
+    plants('far' + i, tree(i), 460)
+    plants('shrub' + i, plant(i), 1380)
     if (i < 3) {
-      plants('shrub' + i, plant(i), 1380)
       plants('ruin' + i, ruin(i), 4)
     }
   }
+  plants('reeds', woodlandFloor(true), 188)
+  plants('caps', woodlandFloor(false), 187)
   for (const [name, g] of Object.entries(geo)) if (!/^(light|glass)/.test(name)) plants(name, g, 375)
   batch('wood', bundle(false), 130)
   batch('cache', bundle(true), 6)
@@ -121,31 +125,56 @@ export async function createView(canvas, phone) {
     temp.updateMatrix()
     o.setMatrixAt(o.count++, temp.matrix)
   }
-  function beast(e, p, t, title = false) {
+  const strides = new WeakMap()
+  function beast(e, p, t) {
     let { x, z, type, pace, wind } = e
-    let ahead = Math.atan2(p.x - x, p.z - z),
-      a = ahead + sin(t * 0.91 + e.phase) * 0.092
-    let scale = title ? 1.29 : type ? 1.13 : 1.18,
+    const ahead = Math.atan2(p.x - x, p.z - z)
+    let stride = strides.get(e)
+    if (!stride || Math.hypot(stride.x - x, stride.z - z) > 2) {
+      stride = { x, z, t, angle: ahead, feet: [], vx: 0, vz: 0 }
+      strides.set(e, stride)
+    }
+    const dt = Math.max(0.001, Math.min(0.08, t - stride.t)),
+      blend = 1 - Math.exp(-dt * 10)
+    stride.vx += ((x - stride.x) / dt - stride.vx) * blend
+    stride.vz += ((z - stride.z) / dt - stride.vz) * blend
+    const speed = Math.hypot(stride.vx, stride.vz)
+    const weight = Math.min(1, speed * 0.79)
+    const cycle = pace % Math.PI
+    const impact = weight * Math.exp(-cycle * 3.12)
+    const pitch = (0.028 - 0.087 * Math.cos(cycle * 2)) * weight + 0.22 * wind + 0.063 * impact
+    const sway = 0.105 * sin(pace - 0.52) * weight
+    const turn = ahead - stride.angle
+    stride.angle += Math.atan2(sin(turn), cos(turn)) * (1 - Math.exp(-5 * dt))
+    Object.assign(stride, { x, z, t })
+    const a = stride.angle + 0.032 * sin(t * 0.891 + e.phase) + sway * 0.42
+    const scale = type ? 1.23 : 1.26,
       id = 'm' + type
-    let y =
+    const breath = 0.046 * sin(2.62 * t + e.phase)
+    const y =
       ground(x, z) +
-      scale * ((type ? 0.81 : 1.76) + 0.098 * sin(pace * 2) - wind * 0.68 + 0.079 * sin(2.4 * t))
+      scale *
+        ((type ? 0.789 : 1.706) +
+          breath +
+          0.062 * weight * sin(2 * pace - 0.87) -
+          impact * 0.109 -
+          wind * 0.64)
     function transform(u, v, w) {
       return vec(
-        x + scale * (cos(a) * u + sin(a) * w),
+        x + scale * (cos(a) * (u + sway) + sin(a) * w),
         y + scale * v,
-        z + scale * (cos(a) * w - sin(a) * u),
+        z + scale * (cos(a) * w - sin(a) * (u + sway)),
       )
     }
-    const shake = e.wind > 0 ? 0.145 : 0.015
-    let bob = sin(pace * 1.4) * 0.09
-    place(id + 0, x, y, z, scale, a, bob, 0.081 * sin(t * 1.4))
+    const shake = e.wind > 0 ? 0.049 : 0.004
+    const bob = pitch
+    place(id + 0, x + sway * cos(a), y, z - sway * sin(a), scale, a, bob, -sway + 0.028 * sin(t * 1.4))
     const head = transform(
       0.092 * sin(t * 1.31),
-      0.214 + 0.124 * cos(t * 2) + shake * sin(t * 49),
-      0.623 + 0.11 * sin(t * 1.33),
+      0.178 + 0.055 * cos(t * 2) - 0.094 * impact + shake * sin(t * 38),
+      0.624 + 0.073 * sin(t * 1.33) + 0.52 * wind,
     )
-    const tilt = 0.1 + 0.33 * sin(0.92 * t + e.phase) + shake * 3 * cos(t * 56)
+    const tilt = 0.054 + 0.237 * sin(0.72 * t + e.phase) + shake * 2 * cos(t * 39) - sway
     place(id + 1, ...head.toArray(), scale * 1.15, ahead, 0.194 + bob, tilt)
     for (let d of [-1, 1]) {
       const eye = head.clone().add(
@@ -156,8 +185,9 @@ export async function createView(canvas, phone) {
       fx.dot(eye.x, eye.y, eye.z, 0.105 * scale, 1, 0.369, 0.098)
       fx.dot(eye.x, eye.y, eye.z, 0.6 * scale, 0.821, 0.139, 0.009)
       for (let i = 0; i < (type ? 4 : 2); i++) {
-        const step = pace + (d === 1 ? Math.PI : 0) + i * 2.845,
-          forward = sin(step) * 0.47
+        const step = pace + (d === 1 ? Math.PI : 0) + i * 2.936
+        const phase = (step / TAU) % 1
+        const forward = sin(step) * 0.361
         const hip = transform(0.249 * d, 0.134 - i * 0.162, 0.22 - (type ? 0.21 : 0.62) * i)
         let knee = transform(
           d * (type ? 1.52 : i === 0 ? 1.46 : 0.696),
@@ -169,11 +199,30 @@ export async function createView(canvas, phone) {
           0,
           (type ? 1.733 - i * 1.127 : i ? -1.02 : 1.193) + forward,
         )
-        foot.y = ground(foot.x, foot.z) + 0.025 + Math.max(0, cos(step)) * 0.437
+        const key = 2 * i + (d === 1 ? 1 : 0)
+        const leg = (stride.feet[key] ??= { at: foot.clone(), from: foot.clone(), swing: false })
+        const lift = smooth((phase - 0.585) / 0.415)
+        if (phase >= 0.585) {
+          if (!leg.swing) leg.from.copy(leg.at)
+          leg.swing = true
+          const lead = 0.686 / Math.max(1, speed)
+          foot.x += stride.vx * lead
+          foot.z += stride.vz * lead
+          leg.at.lerpVectors(leg.from, foot, lift)
+        } else {
+          leg.swing = false
+          if (foot.distanceToSquared(leg.at) > 6.1) leg.at.lerp(foot, blend)
+        }
+        foot.copy(leg.at)
+        const arch = sin(lift * Math.PI) * (0.398 + 0.219 * weight) * (1 - 0.42 * lift)
+        foot.y = ground(foot.x, foot.z) + 0.015 + arch
+        knee.x += 0.36 * (foot.x - knee.x)
+        knee.z += 0.429 * (foot.z - knee.z)
+        knee.y += arch * 0.79 - impact * 0.127
         place(id + 3, foot.x, foot.y, foot.z, scale, a + d * 0.43)
         foot.y += 0.255 * scale
-        limb(id + 2, hip, knee, scale * 1.26)
-        limb(id + 2, knee, foot, scale)
+        limb(id + 2, hip, knee, scale * 1.42)
+        limb(id + 2, knee, foot, scale * 1.18)
       }
     }
   }
@@ -193,10 +242,24 @@ export async function createView(canvas, phone) {
       if (d > (phone ? 52 : 72)) continue
       if (d < (phone ? 8 : 13) && o.i !== 3)
         place('asset3', o.x, o.y - 0.01, o.z, o.scale * 1.38, o.angle)
-      place((d < (phone ? 17 : 26) ? 'cedar' : 'far') + o.i, o.x, o.y, o.z, o.scale, o.angle)
+      if (d < (phone ? 14 : 21)) {
+        const sx = [1.41, 1.82, 1.41, 1.025][o.i] * o.scale
+        const sy = [1.09, 1.79, 0.976, 0.893][o.i] * o.scale
+        for (const id of ['trunk' + (o.i % 2), 'cedar' + o.i])
+          place(id, o.x, o.y - 0.081 * o.scale, o.z, sx, o.angle, 0, 0, sy, sx)
+      } else place('far' + o.i, o.x, o.y, o.z, o.scale, o.angle)
     }
-    for (let o of w.bushes)
-      if (distance(o, p) < (phone ? 21 : 33)) place('shrub' + o.i, o.x, o.y, o.z, o.scale, o.angle)
+    for (let o of w.bushes) {
+      const d = distance(o, p)
+      if (d > (phone ? 21 : 33)) continue
+      place('shrub' + o.i, o.x, o.y, o.z, o.scale, o.angle)
+      if (d < (phone ? 10 : 15)) {
+        if (o.y < -0.84 && o.i === 3 && o.angle < 3.19)
+          place('reeds', o.x, o.y + 0.058, o.z, 0.81 + o.scale * 0.426, o.angle)
+        if (o.i === 1 && o.angle < 1.66)
+          place('caps', o.x, o.y + 0.055, o.z, 0.84 + o.scale * 0.33, o.angle)
+      }
+    }
     for (let j = 0; j < 19; j++) {
       let a = (j * TAU) / 19,
         r = 0.853 + 0.044 * sin(2.05 * j)
@@ -297,7 +360,9 @@ export async function createView(canvas, phone) {
       : g.p
     for (let name of moving) batches[name].count = 0
     const v = reduce ? 0 : g.walkRate
-    const bob = menu ? 0.006 * sin(t * 0.77) : v * 0.052 * sin(g.walk * TAU) + 0.003 * sin(t * 2.3)
+    const bob = menu
+      ? 0.006 * sin(t * 0.77)
+      : v * 0.052 * sin(g.walk * TAU) + 0.003 * sin(t * 2.3) - (reduce ? 0 : g.tremor * 0.054)
     const py = ground(p.x, p.z) + (menu ? (portrait ? 1.12 : 1.28) : 1.59) + bob
     camera.position.set(p.x, py, p.z)
     camera.rotation.set(
@@ -364,12 +429,13 @@ export async function createView(canvas, phone) {
     shadow(world, p)
     built.forEach((o, i) => (o.visible = g.built[i]))
     if (menu) {
-      beast(
-        { x: portrait ? 1.99 : 4.391, z: -6.65, type: 0, pace: sin(t * 0.9) * 0.22, wind: 0, phase: 2 },
-        p,
-        t,
-        true,
-      )
+      const k = smooth((sin(t * 0.88 + 0.46) - 0.115) * 2.46) * (cos(t * 5.72) > 0.987 ? 0.045 : 1)
+      const x = portrait ? 2.22 : 4.44,
+        z = -6.317
+      for (let d of [-1, 1]) {
+        fx.dot(x + d * 0.157, 1.47 + 0.019 * sin(t * 2.3), z, 0.076, 1.15 * k, 0.32 * k, 0.047 * k)
+        fx.dot(x + d * 0.157, 1.47 + 0.019 * sin(t * 2.3), z, 0.415, 0.54 * k, 0.063 * k, 0)
+      }
     } else {
       for (let e of g.enemies) beast(e, p, t)
       if (g.siphon > 0 && g.enemies[g.thief]) {
@@ -416,7 +482,22 @@ export async function createView(canvas, phone) {
         place(o.cache ? 'cache' : 'wood', o.x, o.y - 0.027, o.z, 1, o.a, 0, slope)
         const bright = 0.85 + 0.11 * sin(t * 3 + i)
         let y = o.y + 0.69 + 0.06 * sin(1.97 * t + i)
-        let w = o.cache ? 2 : 1
+        if (g.lesson === 2 && i !== 0) continue
+        let w = g.lesson === 2 ? 1.8 : o.cache ? 2 : 1
+        if (g.lesson === 2)
+          for (let j = 0; j < 36; j++) {
+            const u = (j * 0.63 + t * 0.46) % 1
+            const phase = j * 3.56 + t * 2.19
+            fx.dot(
+              o.x + 0.22 * cos(phase),
+              y + 1.48 * u - 0.34,
+              o.z + 0.22 * sin(phase),
+              0.041,
+              1.31,
+              0.63,
+              0.13,
+            )
+          }
         fx.dot(o.x, y, o.z, 0.101 * w, bright, 0.771, 0.29)
         fx.dot(o.x, y, o.z, 1.24 * w, 0.661, 0.312, 0.047)
         for (let j = 1; j < 5; j++)

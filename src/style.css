@@ -777,3 +777,92 @@ dialog .guide {
     font-size: 12px;
   }
 }
+
+#lesson {
+  position: absolute;
+  width: min(675px, 96%);
+  left: 50%;
+  bottom: 9%;
+  transform: translateX(-50%);
+  padding: 46px 17px 30px;
+  background: radial-gradient(ellipse, #030806e6 9%, #030806a6 46%, transparent 71%);
+  text-align: center;
+  pointer-events: none;
+  text-shadow:
+    0 1px 5px black,
+    0 0 14px black;
+}
+#line {
+  display: block;
+  margin: 0 auto 10px;
+  font:
+    550 clamp(22px, 2.15vw, 34px)/1.12 Ash,
+    serif;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+#instruction {
+  font-size: 16px;
+  font-weight: 650;
+  color: #ffd394;
+}
+#dismiss {
+  position: absolute;
+  right: var(--right);
+  top: calc(var(--top) + 50px);
+  font-size: 14px;
+  text-shadow: 0 2px 4px #000;
+  color: #fff1d9;
+}
+#hud[data-lesson]:not([data-lesson='']) :is(#tips, #context) {
+  display: none;
+}
+#hud[data-lesson='2'] #home svg {
+  display: none;
+}
+#hud[data-lesson='1'] #feed,
+#hud[data-lesson='5'] #light,
+#hud[data-lesson='2'] #stick {
+  box-shadow:
+    0 0 0 3px #ffdfab,
+    0 0 29px #ffad508c;
+}
+#hud[data-lesson='5'] #light {
+  background: #fff0d6;
+  color: #211300;
+}
+#hud[data-lesson='5'] #light svg {
+  color: #521800;
+}
+.touch #lesson {
+  bottom: calc(var(--bottom) + 146px);
+  padding: 26px 14px;
+}
+@media (max-width: 680px) {
+  #dismiss {
+    font-size: 12px;
+    padding: 0;
+    top: calc(var(--top) + 43px);
+  }
+  #line {
+    font-size: 22px;
+  }
+  #instruction {
+    font-size: 13px;
+  }
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  .touch #lesson,
+  #lesson {
+    bottom: var(--bottom);
+    width: 54%;
+    padding: 15px 4px;
+  }
+  #line {
+    font-size: 20px;
+    margin-bottom: 5px;
+  }
+  #instruction {
+    font-size: 12px;
+  }
+}

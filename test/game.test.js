@@ -156,3 +156,65 @@ test('Sharing tags and home screen icon ship with the game', () => {
   assert.equal(jpeg.readUInt16BE(frame + 5), 630)
   assert.equal(jpeg.readUInt16BE(frame + 7), 1200)
 })
+
+test('The guide holds daylight until the first return, then teaches lantern defense', () => {
+  const events = []
+  const run = play(undefined, (name, data) => events.push([name, data]))
+  const g = run.g
+  run.beginGuide()
+  run.step(60, rest)
+  assert.equal(g.lesson, 1)
+  assert.equal(g.fire, 46)
+  run.feed()
+  assert.equal(g.lesson, 2)
+  Object.assign(g.p, { x: w.logs[0].x, z: w.logs[0].z })
+  run.step(0.1, rest)
+  assert.equal(g.lesson, 3)
+  assert.ok(g.wood > 0)
+  Object.assign(g.p, { x: 0, z: 2 })
+  run.step(0.1, rest)
+  assert.equal(g.lesson, 4)
+  events.length = 0
+  run.step(10, rest)
+  const footsteps = events.filter(([name]) => name === 'tread').map(([, data]) => data)
+  assert.ok(footsteps.length >= 3)
+  assert.ok(
+    footsteps.every(
+      (f, i) => f.heavy && f.index === i && f.drive > 0 && f.drive <= 1 && Math.abs(f.pan) <= 1.1,
+    ),
+  )
+  assert.equal(g.lesson, 5)
+  assert.ok(g.siphon > 0)
+  run.flare()
+  assert.equal(g.siphon, 0)
+  assert.equal(g.lesson, 6)
+  run.step(5.3, rest)
+  assert.equal(g.lesson, 0)
+  assert.ok(g.dark)
+})
+
+test('Gathering before feeding still advances the guide after a save and reload', () => {
+  const run = play()
+  run.beginGuide()
+  Object.assign(run.g.p, { x: w.logs[0].x, z: w.logs[0].z })
+  run.step(0.1, rest)
+  const after = play(JSON.parse(JSON.stringify(run.g)))
+  Object.assign(after.g.p, { x: 0, z: 2 })
+  after.feed()
+  assert.equal(after.g.lesson, 4)
+  assert.equal(after.g.wood, run.g.wood - 1)
+})
+
+test('Skipping the guide starts a normal day and keeps wood already found', () => {
+  const run = play()
+  run.beginGuide()
+  Object.assign(run.g.p, { x: w.logs[0].x, z: w.logs[0].z })
+  run.step(0.1, rest)
+  const count = run.g.wood
+  run.skipGuide()
+  assert.equal(run.g.lesson, 0)
+  assert.equal(run.g.fire, 71)
+  assert.equal(run.g.wood, count)
+  run.step(1, rest)
+  assert.ok(run.g.elapsed > 0.99 && run.g.fire < 71)
+})

@@ -5,6 +5,8 @@ The following source models and textures are CC0 1.0.
 https://polyhaven.com/license
 https://creativecommons.org/publicdomain/zero/1.0/
 
+Fir Tree 01 by Rob Tuytel (photography) and Rico Cilliers (modeling)
+https://polyhaven.com/a/fir_tree_01
 Rock Moss Set 01 by Kless Gyzen
 https://polyhaven.com/a/rock_moss_set_01
 Knotted Pine Bark by Dimitrios Savva
@@ -30,5 +32,7 @@ The ground litter, moss, evergreen branches, ferns, grass, char, moon and hide t
 https://fal.ai/models/google/nano-banana-3
 The sound effect clips were made with ElevenLabs Sound Effects v3 through fal.
 https://fal.ai/models/elevenlabs/sound-effects/v3
+The American English guide uses ElevenLabs Eleven v4 (Aria) through fal.
+https://fal.ai/models/elevenlabs/tts/eleven-v4
 
 These generated assets are separate from the CC0 sources. The bundled libraries and fonts have their own notices.

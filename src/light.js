@@ -38,8 +38,7 @@ export async function lighting(phone) {
       'floor',
       'moss',
       'fir',
-      'fern',
-      'tuft',
+      'plants',
       'char',
       'moon',
       'hide',
@@ -47,7 +46,7 @@ export async function lighting(phone) {
       let tex = await new T.TextureLoader().loadAsync(MEDIA[name])
       if (phone && tex.image.width > 2400) {
         const slab = document.createElement('canvas')
-        slab.height = slab.width = name === 'rock' ? 2048 : 1536
+        slab.height = slab.width = name === 'rock' || name === 'pine' ? 2048 : 1536
         slab.getContext('2d').drawImage(tex.image, 0, 0, slab.width, slab.height)
         tex.image = slab
       }
@@ -56,14 +55,6 @@ export async function lighting(phone) {
       maps[name + 'Map'] = { value: tex }
     }),
   )
-  const atlas = document.createElement('canvas')
-  atlas.width = 2048
-  atlas.height = 1024
-  for (let [i, k] of ['fernMap', 'tuftMap'].entries()) {
-    atlas.getContext('2d').drawImage(maps[k].value.image, i * 1024, 0, 1024, 1024)
-    delete maps[k]
-  }
-  maps.plantsMap = { value: new T.CanvasTexture(atlas) }
   const rand = random(438)
   const tex = new T.DataTexture(
     Uint8Array.from({ length: 256 * 256 * 4 }, () => rand() * 255),
@@ -121,7 +112,7 @@ export async function lighting(phone) {
       }
      #endif
      vec3 p=(modelMatrix*pt).xyz;
-     if(pig.w>3.5 && pig.w<6.5){
+     if((pig.w>3.5 && pig.w<6.5)||pig.w==21.||pig.w==22.){
        float wind=sin(t*1.72+p.z*.37)+.58*sin(t*2.51+p.x*1.33);
        p.x+=uv.y*wind*(.039+.091*wet);p.z+=uv.y*.027*wind;
      }
@@ -165,13 +156,20 @@ export async function lighting(phone) {
      vec3 base=tint.rgb,normalWS=normalize(N);
      if(dot(normalWS,ray)>0.)normalWS=-normalWS;
      vec3 albedo=vec3(1.);
-     bool leaf=id>=4&&id<=6;
+     bool leaf=(id>=4&&id<=6)||id==21||id==22;
      float moss=0.,puddle=0.,occ=1.,fireVis=1.;
      vec3 emit=vec3(0.);
      float r=length(P.xz);
+     float biome=smoothstep(.06,.94,.44+.33*sin(.117*P.x+.154*P.z)+.19*cos(.21*P.z-.03*P.x)-.112*P.y);
      if(leaf){
-       albedo=id==4?texture2D(firMap,st).rgb:texture2D(plantsMap,vec2((float(id-5)+st.x)*.5,st.y)).rgb;
-       if(max(albedo.g,albedo.r)<(id==4?.092:.142))discard;
+       vec2 tile=id==5?vec2(0.,1.):id==6?vec2(1.):id==21?vec2(1.,0.):vec2(0.);
+       albedo=id==4?texture2D(firMap,st).rgb:texture2D(plantsMap,(tile+st)*.5).rgb;
+       if(id==22)albedo*=vec3(1.29,1.58,1.31);
+       if(id==5||id==6||id==22){
+         float dry=(1.-biome)*smoothstep(.19,.73,n(P.xz*.66)+.18*st.y);
+         albedo=mix(albedo*vec3(.89,1.096,.957),albedo.g*vec3(1.59,.795,.371),dry*.94);
+       }
+       if(max(albedo.g,albedo.r)<(id==4?.083:id==21?.064:id==22?.087:.13))discard;
        normalWS=normalize(normalWS+vec3(0.,.678,0.));
        occ=.685+.315*st.y;
      }else if(id==2){
@@ -185,12 +183,15 @@ export async function lighting(phone) {
        float pineNeedles=smoothstep(.36,.731,overgrowth);
        moss=smoothstep(.526,.735,overgrowth+.19*(n(q*3.7)-.5))*smoothstep(1.3,4.8,r);
        albedo=mix(mix(loam*1.53,dirt*1.05,pineNeedles),bed*vec3(.83,.94,.82),moss);
+       albedo*=mix(vec3(1.18,.987,.887),vec3(.838,1.051,1.025),biome);
        float pathwear=1.-smoothstep(.01,.281,abs(sin(atan(P.x,P.z)*4.+r*.076)));
        albedo=mix(albedo,dirt*1.12,pathwear*.573);
        vec2 mask=texture2D(contact,q/206.+.5).rg;
        occ*=.244+.756*mask.r;
        fireVis=.179+.821*mask.g;
        puddle=wet*smoothstep(.55,.694,fb(q*.572)+.09*n(q*3.3)-.15*moss+.09*damp);
+       float fen=biome*smoothstep(.79,1.88,-P.y)*smoothstep(.87,.999,normalWS.y)*(1.-snow);
+       puddle=max(puddle,smoothstep(.24,.69,fen+.189*n(q*1.92)));
        normalWS=surface(normalWS,uv,texture2D(loamNMap,uv).rgb,.89-.43*wet);
        albedo*=.8+.337*n(q*.44);
        float path=smoothstep(.27,.81,length(P.xz));
@@ -198,19 +199,31 @@ export async function lighting(phone) {
        float ring=abs(length(P.xz)-.79);
        occ*=.42+.58*smoothstep(.0,.263,ring);
        occ*=1.-.58*exp(-.8*dot(q-vec2(-3.8,-1.7),q-vec2(-3.8,-1.7)));
-     }else if(id==1||id==15){
-       vec3 wood=texture2D(pineMap,st).rgb;
-       normalWS=surface(normalWS,st,texture2D(pineNMap,st).rgb,1.07);
-       albedo=wood*1.44;
-       float patina=(1.-smoothstep(.02,3.79,P.y))*smoothstep(.33,.65,n(P.xz*3.+P.y*.37));
-       albedo=mix(albedo,texture2D(mossMap,st*.66).rgb*1.21,patina*.87);
+     }else if(id==1||id==19||id==20||id==24||id==25){
+       vec2 tiled=(id==19||id==20)?vec2(st.x,1.-st.y):st;
+       vec2 square=id==19?vec2(1.):id==20?vec2(0.):vec2(0.,1.);
+       vec2 uv=(square+.002+fract(tiled)*.996)*.5;
+       vec2 dx=dFdx(tiled)*.5,dy=dFdy(tiled)*.5;
+       vec3 wood=textureGrad(pineMap,uv,dx,dy).rgb;
+       normalWS=surface(normalWS,tiled,textureGrad(pineNMap,uv,dx,dy).rgb,1.025);
+       albedo=wood*(id==1?1.44:id==19?1.12:id==20?1.18:.89);
+       if(id==19||id==20){
+         vec2 q=vec2(atan(local.z,local.x)*.331,local.y*.504);
+         vec2 bark=(vec2(0.,1.)+.004+fract(q)*.992)*.5;
+         vec3 grooves=textureGrad(pineMap,bark,dFdx(q)*.5,dFdy(q)*.5).rgb;
+         normalWS=surface(normalWS,q,textureGrad(pineNMap,bark,dFdx(q)*.5,dFdy(q)*.5).rgb,.634);
+         albedo=mix(albedo,grooves*.926,id==20?.54:.31);
+       }
+       float patina=(1.-smoothstep(.02,3.1,local.y))*smoothstep(.31,.69,fb(P.xz*2.7+P.y*.77));
+       if(id==19||id==20)occ*=.58+.42*smoothstep(.017,.73,local.y);
+       albedo=mix(albedo,texture2D(mossMap,(P.xz+vec2(.31,.78)*P.y)*.78).rgb*1.07,patina*(.33+.65*biome));
      }else if(id==12){
        albedo=texture2D(rockMap,st).rgb*1.128;
        normalWS=surface(normalWS,st,texture2D(rockNMap,st).rgb,1.012);
        if(r>1.35){
          vec2 grain=(P.xz+vec2(.38,.91)*P.y)*2.77;
          vec3 patina=texture2D(mossMap,grain*.136).rgb;
-         float cover=smoothstep(.46,.79,fb(P.xz*1.31+P.y*.57)+.28*(normalWS.y-.23));
+         float cover=smoothstep(.41,.796,.22*(biome-.42)+fb(P.xz*1.31+P.y*.57)+.28*(normalWS.y-.23));
          albedo*=.716+.631*texture2D(loamMap,grain).r+.171*n(grain*9.);
          albedo=mix(albedo,patina*.96,cover*.87);
          normalWS=surface(normalWS,grain,texture2D(loamNMap,grain).rgb,.39);
@@ -234,8 +247,8 @@ export async function lighting(phone) {
      }else if(id==17||id==18){
        vec2 bark=st*vec2(1.36,1.42);
        vec3 burn=texture2D(charMap,bark).rgb;
-       vec3 pine=texture2D(pineMap,bark).rgb;
-       normalWS=surface(normalWS,bark,texture2D(pineNMap,bark).rgb,1.1);
+       vec3 pine=texture2D(pineMap,(vec2(0.,1.)+fract(bark))*.5).rgb;
+       normalWS=surface(normalWS,bark,texture2D(pineNMap,(vec2(0.,1.)+fract(bark))*.5).rgb,1.1);
        float start=n(P.xz*6.+P.y*1.21);
        float lit=1.-smoothstep(.162,.72,r+.14*(start-.5));
        if(id==18){
@@ -272,7 +285,7 @@ export async function lighting(phone) {
      if(snow>0. && d>1. && id!=14 && id!=7 && id!=8 && id!=9 && id!=10){
        float mask=smoothstep(.42,.89,Nw.y+.42*(n(P.xz*2.2)-.5)+detail*.24)*smoothstep(1.,5.,r);
        float blend=snow*mask*(leaf?.56:1.);
-       if(id==1)blend*=smoothstep(.13,.78,abs(N.y));
+       if(id==1||id==19||id==20)blend*=smoothstep(.13,.78,abs(N.y));
        occ*=1.-.19*blend;
        albedo=mix(albedo,vec3(.615,.687,.772)*(.81+.193*n(P.xz*6.5)+.149*detail),blend);
        base=mix(base,vec3(1.),blend);
@@ -309,7 +322,7 @@ export async function lighting(phone) {
        vec2 local=fract(pos)-.5;
        float age=fract(n(floor(pos))*35.+1.93*t);
        float wave=length(local)-age*.45;
-       float ripple=cos(wave*119.)*exp(-abs(wave)*33.)*(1.-age);
+       float ripple=wet*cos(wave*119.)*exp(-abs(wave)*33.)*(1.-age);
        vec3 water=normalize(vec3(local.x*ripple,.98,local.y*ripple));
        vec3 R=reflect(ray,water);
        float fres=pow(1.-abs(dot(ray,water)),3.);
@@ -325,7 +338,7 @@ export async function lighting(phone) {
      if(id==8)col+=base*vec3(.044,.066,.088)*(.44+1.2*rim);
      if(snow>.001)col*=vec3(.83,.87,.914);
      if(id==13&&d<1.)col=al*vec3(.647,.423,.261)*(.63+1.2*rim)+col*.19;
-     if(id==12||id==16||id==15)col*=.7+.3*sat(up+detail*.3);
+     if(id==12||id==16||id==19||id==20)col*=.7+.3*sat(up+detail*.3);
      if(id==12&&r<1.6)col*=.55+.45*smoothstep(0.,.176,P.y);
      col*=occ;
      if(id==2 && menu<.5){

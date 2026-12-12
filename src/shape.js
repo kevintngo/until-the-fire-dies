@@ -141,95 +141,86 @@ export class Shape {
     return g
   }
 }
-export function tree(type, far = false) {
-  const r = random(317 + type * 771),
-    shape = new Shape()
+export function tree(type, scanned) {
+  const r = random(614 + type * 715)
+  const s = new Shape()
   const h = [20, 25, 18, 12.5][type],
-    w = [0.36, 0.51, 0.37, 0.21][type],
-    curve = r() - 0.54
-  const center = (y) =>
-    vec(curve * (0.022 * y * y + 0.075 * sin(y * 0.853)), y, 0.016 * y * sin(y * 0.39 + type))
-  const levels = far
-    ? [-0.5, 1, h * 0.64, h]
-    : [-0.53, 0.14, 0.64, 1.74, 3.5, 6, h * 0.51, h * 0.71, h * 0.875, h]
-  shape.tube(
-    levels.map(center),
-    levels.map((y) => w * (1 - (y / h) * 0.916 + (y < 0.15 ? 0.71 : y < 0.9 ? 0.28 : 0))),
-    0xb7a79c,
-    1,
-    far ? 5 : 13,
-    false,
-    0.103,
-    1.99,
-    0.61,
-  )
-  if (!far)
-    for (let j = 0; j < 8; j++) {
-      let a = (j * TAU) / 8,
-        b = w * (2.15 + r() * 2.12)
-      let at = (t, y, off = 0) => [b * t * cos(a + off), y, b * t * sin(a + off)]
-      const bend = r() - 0.5
-      shape.tube(
-        [
-          at(0.05, 0.48 + r() * 0.495),
-          at(0.25, 0.25),
-          at(0.42, 0.088, bend * 0.26),
-          at(0.62, 0.05, bend * 0.337),
-          at(0.87, -0.011, bend * 0.14),
-          at(1, -0.132, bend * 0.41),
-        ],
-        [w * 0.54, w * 0.58, w * 0.38, w * 0.24, w * 0.13, 0.017],
-        0xa49986,
-        15,
-        8,
-        false,
-        0.183,
-        0.67,
-        0.57,
-      )
+    w = [0.36, 0.51, 0.37, 0.21][type]
+  if (!scanned) {
+    s.tube(
+      [
+        [0, -0.63, 0],
+        [0, 0.25, 0],
+        [0.06, 2, 0],
+        [0.14, h * 0.53, 0],
+        [0.23, h, 0],
+      ],
+      [w * 1.36, w, w * 0.69, w * 0.35, 0.024],
+      0xccbaa9,
+      1,
+      7,
+      false,
+      0.12,
+      1.36,
+    )
+    for (let j = 0; j < 28; j++) {
+      const k = j / 28,
+        y = h * (0.32 + k * 0.66),
+        a = j * 2.391 + type,
+        q = (1.04 + 2.29 * (1 - k)) * (0.8 + r() * 0.54)
+      const tip = [q * cos(a), y - 0.74 + r() * 1.35, q * sin(a)]
+      s.ribbon([0.14, y, 0], tip, [sin(a) * q * 0.453, 0.31, -cos(a) * q * 0.453], 0xb6c5b4, 4)
+      s.ribbon([0.14, y, 0], tip, [sin(a) * q * 0.19, -q * 0.397, -cos(a) * q * 0.19], 0x97a688, 4)
     }
-  const count = far ? 14 : 34
-  for (let i = 0; i < count; i++) {
-    const u = (i + r() * 0.6) / count,
-      a = i * 2.395 + type,
-      y = h * (0.14 + 0.839 * u),
-      dead = u < 0.226 && type !== 3
-    const base = center(y),
-      length =
-        (dead ? 0.58 + r() * 1.73 : (0.9 + r() * 0.37) * (1.2 + 2.77 * (1 - u))) *
-        (type === 3 ? 0.72 : 1)
-    let d = vec(cos(a), 0, sin(a))
-    const b = base.clone().addScaledVector(d, length * 0.58)
-    b.y += dead ? r() - 0.68 : -0.3
-    const tip = base.clone().addScaledVector(d, length)
-    tip.y += dead ? 0.37 : -0.28 + r()
-    if (dead) {
-      if (!far) {
-        shape.tube([base, b, tip], [0.091, 0.053, 0.006], 0x928077, 1, 5, false)
-        shape.rod(b, [b.x + 0.26, b.y + 0.48, b.z + 0.36], [0.033, 0.002], 0xb19278, 1, 4)
-      }
-    } else {
-      if (!far) shape.tube([base, b, tip], [0.09, 0.054, 0.012], 0xb29985, 1, 5, false)
-      shape.ribbon(base, tip, [-sin(a) * length * 0.47, 0.32, cos(a) * length * 0.47], 0xacc194, 4)
-      const tip2 = tip.clone().addScaledVector(d, 0.24)
-      tip2.y -= 0.36
-      shape.ribbon(base, tip2, [0.14, length * 0.317, 0.02], 0x8caa8f, 4)
-      if (!far && i % 2 === 0) {
-        for (let l of [-1, 1]) {
-          const q = b.clone().addScaledVector(d, 0.776)
-          q.x += sin(a) * l * 0.86
-          q.y -= 0.73
-          q.z -= cos(a) * l * 0.86
-          shape.ribbon(b, q, [0.38 * cos(a), 0.35, 0.38 * sin(a)], 0xa0b991, 4)
-        }
-      }
-    }
+    return s.geo()
   }
-  return shape.geo()
+  const { position, pig } = scanned.attributes
+  const samples = []
+  for (let j = 0; j < position.count; j++)
+    if (pig.getW(j) === 24) {
+      const p = vec().fromBufferAttribute(position, j)
+      if (Math.hypot(p.x, p.z) > 0.56) samples.push(p)
+    }
+  const count = type === 3 ? 73 : 124
+  for (let j = 0; j < count; j++) {
+    const base = samples[Math.floor(r() * samples.length)]
+    const angle = Math.atan2(base.z, base.x) + (r() - 0.5) * 0.93
+    const q = 0.53 + r() * 0.954
+    const tip = base.clone().add(vec(cos(angle) * q, 0.43 - r() * 0.791, sin(angle) * q))
+    const side = [sin(angle) * q * 0.4, 0.11 + r() * 0.16, -cos(angle) * q * 0.4]
+    s.ribbon(base, tip, side, 0xb7caa4, 4, 0.64)
+    s.ribbon(base, tip, [0.052, -q * 0.34, 0.12], 0xb5c4ad, 21, 0.62)
+    if (j % 2 === 0)
+      for (let d of [-1, 1]) {
+        const a = angle + d * (0.61 + r() * 0.44)
+        const middle = base.clone().lerp(tip, 0.48)
+        const end = middle.clone().add(vec(cos(a) * 0.68, -0.37 - r() * 0.44, sin(a) * 0.68))
+        s.ribbon(middle, end, [0.22 * sin(a), 0.066, -0.22 * cos(a)], 0xa5b599, 21)
+      }
+  }
+  return s.geo()
 }
 export function plant(i) {
   const s = new Shape(),
     k = [5, 6, 4][i]
+  if (i === 3) {
+    for (let j = 0; j < 6; j++) {
+      const a = j * 2.399,
+        t = j * 0.104
+      const x = t * cos(a),
+        z = t * sin(a),
+        w = 0.37 + 0.11 * sin(j * 1.84)
+      s.ribbon(
+        [x, 0, z],
+        [x + 0.14, 0.684 + 0.228 * cos(j * 1.893), z + 0.08],
+        [w * sin(a), 0, -w * cos(a)],
+        0xc1cba7,
+        22,
+        0.28,
+      )
+    }
+    return s.geo()
+  }
   if (i === 2) {
     s.tube(
       [
@@ -265,5 +256,50 @@ export function plant(i) {
       0.39,
     )
   }
+  return s.geo()
+}
+
+export function woodlandFloor(reeds) {
+  const s = new Shape(),
+    r = random(reeds ? 900 : 377)
+  for (let j = 0; j < (reeds ? 30 : 21); j++) {
+    let a = r() * TAU,
+      b = r() * 0.35,
+      x = cos(a) * b,
+      z = sin(a) * b
+    let h = (reeds ? 0.74 : 0.26) * (0.45 + 0.73 * r())
+    const q = (u, t) => [x + cos(a) * u, h * t, z + sin(a) * u]
+    const tip = q(0.083 + 0.127 * r(), 1)
+    const mid = q(0.036, 0.68)
+    const w = [0.013 * sin(a), 0, -0.013 * cos(a)]
+    s.ribbon(q(0, 0), mid, w, reeds ? 0x728452 : 0x93885a, 0, 0.32)
+    s.ribbon(mid, tip, w, reeds ? 0x829151 : 0xb6a16d, 0, 0.81)
+    if (reeds && j % 5 === 0) {
+      const end = [tip[0] + 0.035 * cos(a), tip[1] + 0.119, tip[2] + 0.035 * sin(a)]
+      s.tube([tip, end], [0.015, 0.012], 0x80552c, 8, 5)
+    }
+  }
+  if (!reeds)
+    for (let j = 0; j < 4; j++) {
+      const x = r() * 0.44,
+        z = r() * 0.361,
+        h = 0.066 + 0.131 * r(),
+        w = 0.043 + 0.057 * r()
+      s.rod([x, -0.01, z], [x + 0.017, h, z], [0.017, 0.013], 0xe5cc9e, 8, 6)
+      s.tube(
+        [
+          [x + 0.017, h - 0.013, z],
+          [x + 0.017, h, z],
+          [x + 0.017, h + 0.51 * w, z],
+          [x + 0.012, h + 0.61 * w, z],
+        ],
+        [0.023, w, w * 0.61, 0.012],
+        0xcb713d,
+        8,
+        9,
+        true,
+        0.071,
+      )
+    }
   return s.geo()
 }

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { cos, sin, TAU } from './world.js'
 export function relief(file = MEDIA.relief) {
+  const tree = file === MEDIA.arbor
   const bytes = Uint8Array.from(atob(file.split(',')[1]), (c) => c.charCodeAt(0))
   let i = 0
   const buf = bytes.buffer,
@@ -18,7 +19,7 @@ export function relief(file = MEDIA.relief) {
     i += 20
     for (let j = 0; j < count; j++, i += 16) {
       for (let a = 0; a < 3; a++) {
-        pos[j * 3 + a] = view.getInt16(i + a * 2, true) * 0.0001
+        pos[j * 3 + a] = view.getInt16(i + a * 2, true) / (tree ? 1500 : 10000)
         nor[j * 3 + a] = view.getInt8(i + 6 + a)
         pig[j * 4 + a] = 1
       }
@@ -28,7 +29,15 @@ export function relief(file = MEDIA.relief) {
     }
     mesh.setAttribute('position', new T.BufferAttribute(pos, 3))
     mesh.setAttribute('normal', new T.BufferAttribute(nor, 3, true))
-    mesh.setAttribute('uv', new T.BufferAttribute(uv, 2, true))
+    mesh.setAttribute(
+      'uv',
+      tree
+        ? new T.BufferAttribute(
+            Float32Array.from(uv, (x) => x / 8192),
+            2,
+          )
+        : new T.BufferAttribute(uv, 2, true),
+    )
     mesh.setAttribute('pig', new T.BufferAttribute(pig, 4))
     mesh.setIndex(new T.BufferAttribute(new Uint16Array(buf, i, size), 1))
     geo[key] = mesh

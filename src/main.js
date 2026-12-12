@@ -1,3 +1,4 @@
+import { tutorial } from './lesson.js'
 import { createGame, duration, weather, capacity, fireRadius, rules } from './game.js'
 import { makeWorld, clamp, reach } from './world.js'
 import { createView } from './view.js'
@@ -10,6 +11,7 @@ const nav = document.querySelector('nav'),
 const phone = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 1 || innerWidth < 660
 let touch = phone
 const sound = audio()
+const guide = tutorial(sound)
 const fileKey = 'until.the.fire.dies.v1'
 let save = null,
   reduce = !!matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -55,6 +57,13 @@ function checkpoint() {
   autostamp = sim.g.age
 }
 function emit(kind, payload) {
+  if (kind === 'lesson') {
+    guide.change(sim, payload, reduce)
+    lastState = ''
+    if (!payload) toastEnd = 0
+    return
+  }
+  if (kind === 'warning' && !sim.g.lesson) guide.warn()
   if (kind === 'note') {
     toast(payload)
     return
@@ -96,7 +105,10 @@ function setMode(m) {
   nav.hidden = m !== 'title' && m !== 'playing'
   show('pauseGame', m === 'playing')
   show('full', m === 'title' && !!document.fullscreenEnabled)
-  if (m !== 'playing') unlock()
+  if (m !== 'playing') {
+    unlock()
+    guide.silence()
+  }
   if (m === 'title') {
     $('begin').querySelector('span').textContent = save ? 'Continue' : 'Enter the woods'
     $('tag').textContent = save
@@ -115,10 +127,13 @@ function play(resume = false) {
   const seed = data ? data.seed : crypto.getRandomValues(new Uint32Array(1))[0]
   sim = createGame(makeWorld(seed), emit, data?.state)
   sim.g.hurt = 0
+  if (!data && !guide.done()) sim.beginGuide()
+  else if (sim.g.lesson) guide.change(sim, sim.g.lesson, reduce, true)
   autostamp = sim.g.age
   clearInput()
   setMode('playing')
-  toast(resume ? 'The forest remembers.' : 'Find wood · follow the amber sparks', 3.4)
+  if (!sim.g.lesson)
+    toast(resume ? 'The forest remembers.' : 'Find wood · follow the amber sparks', 3.4)
   checkpoint()
   lock()
 }
@@ -177,6 +192,7 @@ function open(which) {
         '</p>' +
         btn('resume', 'Resume', 'primary') +
         btn('guide', 'Field guide') +
+        (g.lesson ? btn('dismiss', 'Skip tutorial') : '') +
         btn('options', 'Settings') +
         btn('leave', 'Save and exit')
       break
@@ -186,6 +202,7 @@ function open(which) {
         '<p>Reduced motion removes camera bob, impact shake and lightning flashes.</p>' +
         btn('motion', 'Reduced motion · ' + (reduce ? 'On' : 'Off'), 'option') +
         btn('audio', 'Sound · ' + (sound.enabled() ? 'On' : 'Off'), 'option') +
+        btn('narrator', 'Guide voice · ' + (guide.enabled() ? 'On' : 'Off'), 'option') +
         btn('pause', 'Back', 'primary')
       break
     case 'camp':
@@ -284,6 +301,15 @@ modal.onclick = (e) => {
     case 'resume':
       resume()
       break
+    case 'dismiss':
+      sim.skipGuide()
+      checkpoint()
+      resume()
+      break
+    case 'narrator':
+      guide.toggle()
+      open('options')
+      break
     case 'motion':
       reduce = !reduce
       try {
@@ -313,6 +339,10 @@ function action(key) {
   else if (key === 'feed') sim.feed()
   else if (key === 'pause') open('pause')
 }
+$('dismiss').onclick = () => {
+  sim.skipGuide()
+  checkpoint()
+}
 $('begin').onclick = () => play(!!save)
 $('how').onclick = () => open('guide')
 $('new').onclick = () => open('replace')
@@ -330,6 +360,7 @@ $('pauseGame').onclick = () => action('pause')
 for (const id of ['light', 'feed', 'manage'])
   $(id).onclick = () => action(id === 'manage' ? 'camp' : id)
 function drag(x, y) {
+  if (x || y) guide.interrupt()
   const p = sim.g.p,
     scale = touch ? 2.75 / Math.max(390, Math.min(740, innerHeight)) : 0.00248
   p.yaw += x * scale
@@ -372,7 +403,7 @@ function moveStick(e) {
     y = (e.clientY - r.y) / r.height - 0.5
   let l = Math.hypot(x, y),
     q = Math.max(l, 0.423)
-  direction.x = x / q
+  direction.x = Math.abs(x) < 0.032 ? 0 : x / q
   direction.y = y / q
   stick.firstElementChild.style.transform =
     'translate(' + direction.x * 56 + '%,' + direction.y * 56 + '%)'
@@ -414,6 +445,10 @@ window.addEventListener('keydown', (e) => {
   if (k === 'Space' || k === 'KeyF') action('light')
   if (k === 'KeyE') action('feed')
   if (k === 'KeyC') action('camp')
+  if (k === 'KeyG' && sim.g.lesson) {
+    sim.skipGuide()
+    checkpoint()
+  }
   if (k === 'KeyM') {
     sound.toggle()
     syncAudio()
@@ -455,7 +490,9 @@ function hud() {
   set('night', (g.dark ? 'Night ' : 'Day ') + (g.day + 1) + ' of 7')
   set(
     'clock',
-    (g.dark ? 'Dawn' : 'Dusk') + ' in ' + Math.max(0, Math.ceil(duration(g) - g.elapsed)) + 's',
+    g.lesson && g.lesson < 4
+      ? 'Before nightfall'
+      : (g.dark ? 'Dawn' : 'Dusk') + ' in ' + Math.max(0, Math.ceil(duration(g) - g.elapsed)) + 's',
   )
   set('count', g.wood + ' / ' + capacity(g))
   set('amount', Math.ceil(g.fire) + '%')
@@ -463,12 +500,17 @@ function hud() {
   $('flamestat').style.color = g.fire < 25 ? '#ff9774' : ''
   show('stamina', g.breath < 0.99)
   $('stamina').firstChild.style.width = 100 * g.breath + '%'
-  show('home', !camp)
-  if (!camp) {
-    set('range', Math.round(d) + ' m')
-    $('bearing').style.transform = 'rotate(' + (Math.atan2(-g.p.x, g.p.z) - g.p.yaw) + 'rad)'
+  const wood = g.lesson === 2
+  show('home', wood || !camp)
+  if (wood || !camp) {
+    const goal = wood ? sim.world.logs[0] : { x: 0, z: 0 }
+    const x = goal.x - g.p.x,
+      z = g.p.z - goal.z
+    set('range', Math.ceil(Math.hypot(x, z)) + ' m')
+    $('bearing').style.transform = 'rotate(' + (Math.atan2(x, z) - g.p.yaw) + 'rad)'
   }
-  show('drain', g.siphon > 0)
+  guide.present(sim, touch)
+  show('drain', g.siphon > 0 && !g.lesson)
   if (g.siphon > 0) {
     set(
       'drain',
@@ -481,7 +523,7 @@ function hud() {
             : 'Press Space to stop the drain',
     )
   }
-  $('toast').style.opacity = now < toastEnd && !g.siphon ? '1' : '0'
+  $('toast').style.opacity = now < toastEnd && !g.siphon && !g.lesson ? '1' : '0'
   const state = [g.health, camp, cd, touch, g.age < 12, g.age < 9].join('/')
   if (lastState === state) return
   lastState = state
@@ -512,7 +554,9 @@ function animate(stamp) {
   if (!document.hidden) {
     if (mode === 'playing') {
       now += dt
-      sim.step(dt, input())
+      const keys = input()
+      guide.before(sim.g, keys)
+      sim.step(dt, keys)
       if (sim.g.ended) {
         save = null
         try {

@@ -2,7 +2,7 @@
 
 Keep a campfire alive through seven nights in a forest that changes with each run. The light protects you. The things outside the circle have learned to pull heat out of the fire.
 
-[Play in your browser](https://kevintngo.github.io/until-the-fire-dies/)
+[Play in your browser](https://kevintngo.github.io/until-the-fire-dies/) · [Watch the 35-second trailer](https://kevintngo.github.io/until-the-fire-dies/trailer.mp4)
 
 ![Until the Fire Dies](site/forest.jpg)
 
@@ -25,7 +25,11 @@ A run saves locally about every four seconds and on pause. Use the same browser 
 
 ### The first night
 
-Walk around the fire toward the amber sparks. Follow the flame arrow home. One log restores 29 percentage points of fire. Use three logs for a stone ring that slows fuel consumption, three for a larger wood rack, or four for watch lights that widen the protected circle. The upgrades become permanent for the current run.
+On your first run, the guide walks you through feeding the fire, finding wood and stopping the first creature. The clock waits while you learn to gather. Follow the arrow to the sparks, then follow it home. Once you return, night falls in a few seconds. Stay near the fire and listen for heavy footsteps. When the creature pulls embers toward its mouth, flash your lantern.
+
+The guide speaks in American English and every step has on-screen directions. Turn the voice off under Pause → Settings. Choose Skip tutorial or press G to play on your own.
+
+One log restores 29 percentage points of fire. Use three logs for a stone ring that slows fuel consumption, three for a larger wood rack, or four for watch lights that widen the protected circle. The upgrades become permanent for the current run.
 
 Listen for a hiss and watch for embers streaming out of the fire. Flash near camp to break the pull, or flash while exploring to repel nearby creatures. The lantern takes 18 seconds to recharge. Ruins hide supply caches that restore a heart and recharge the lantern. Ordinary wood returns every second dawn.
 
@@ -43,7 +47,7 @@ npm test
 
 The build writes a standalone index.html using src, art, LICENSE and licenses. The main branch holds the editable source. GitHub Pages serves the standalone game, favicon, Apple touch icon and social preview from the gh-pages branch. Rebuild and test before deploying an update to that branch. To self-host, place the contents of site and art/icon.svg alongside index.html. Rename icon.svg to favicon.svg. For a local preview server, run `python3 -m http.server 8080` in this folder and visit [localhost](http://localhost:8080/).
 
-The tests cover seeded terrain, collisions, resource collection, persistence, upgrades, creature attacks, lantern defense, extinction, seven nights and the embedded volume data. They accelerate the game clock and position the player at supplies for the campaign test.
+The tests cover the guided first night, creature footfalls, seeded terrain, collisions, resource collection, persistence, upgrades, creature attacks, lantern defense, extinction, seven nights and the embedded volume data. They accelerate the game clock and position the player at supplies for the campaign test.
 
 ## Fire and environment
 
@@ -58,7 +62,7 @@ python3 blender/pack.py
 npm run build
 ```
 
-The forest uses instanced geometry, distance-based meshes, normal-mapped rock and bark scans, directional shadows, ground contact shading, depth-based mist and wet surfaces. Touch devices use smaller render targets, fewer volume samples and a shorter draw distance for dense vegetation.
+The forest uses instanced geometry, distance-based meshes, normal-mapped rock and bark scans, directional shadows, ground contact shading, depth-based mist and wet surfaces. Fir boughs, reed beds, ferns and standing water vary with elevation and moisture. Creature footfalls follow the distance traveled. Each impact shifts in volume and stereo position as the creature circles the camp. Touch devices use smaller render targets, fewer volume samples and a shorter draw distance for dense vegetation.
 
 See [art credits](licenses/art.txt), [Three.js](licenses/three.txt), [Cormorant](licenses/cormorant.txt) and [DM Sans](licenses/dm-sans.txt) for provenance and license terms.
 

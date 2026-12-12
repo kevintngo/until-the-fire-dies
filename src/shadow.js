@@ -23,8 +23,9 @@ export function shadowMap(renderer, scene, u, material, phone) {
     uniform sampler2D firMap,plantsMap;
     void main(){
       int i=int(tint.w+.5);
-      if(i>=4&&i<7){
-       vec3 col=i==4?texture2D(firMap,st).rgb:texture2D(plantsMap,vec2((float(i-5)+st.x)*.5,st.y)).rgb;
+      if((i>=4&&i<7)||i==21||i==22){
+       vec2 tile=i==5?vec2(0.,1.):i==6?vec2(1.):i==21?vec2(1.,0.):vec2(0.);
+       vec3 col=i==4?texture2D(firMap,st).rgb:texture2D(plantsMap,(tile+st)*.5).rgb;
        if(max(col.r,col.g)<.173)discard;
       }
       gl_FragColor=vec4(1.);

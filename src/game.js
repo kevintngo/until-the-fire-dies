@@ -5,7 +5,7 @@ const days = [55, 42, 40, 38, 36, 34, 32],
 export const rules = [
   { name: 'Stone ring', cost: 3, detail: 'Use 22% less fuel.' },
   { name: 'Wood rack', cost: 3, detail: 'Carry seven logs instead of four.' },
-  { name: 'Watch lights', cost: 4, detail: 'Extend the safe circle by three metres.' },
+  { name: 'Watch lights', cost: 4, detail: 'Extend the safe circle by three meters.' },
 ]
 export const fireRadius = (g) => 2.12 + 4.18 * Math.sqrt(g.fire / 100) + (g.built[2] ? 3 : 0)
 export const capacity = (g) => (g.built[1] ? 7 : 4)
@@ -15,6 +15,8 @@ export function createGame(world, emit = () => {}, save = null) {
   const p = save?.p || { x: 0, z: 3.25, yaw: 0, pitch: -0.158 },
     rng = random(world.seed + 891)
   const g = {
+    lesson: 0,
+    lessonTime: 0,
     day: 0,
     dark: false,
     elapsed: 0,
@@ -27,6 +29,7 @@ export function createGame(world, emit = () => {}, save = null) {
     flare: 0,
     cool: 0,
     hurt: 0,
+    tremor: 0,
     walk: 0,
     sprinting: false,
     walkRate: 0,
@@ -47,6 +50,22 @@ export function createGame(world, emit = () => {}, save = null) {
   let lastStep = -1,
     lastAlert = -13,
     weatherClock = 6 + rng() * 6
+  function advance(stage) {
+    g.lesson = stage
+    g.lessonTime = 0
+    emit('lesson', stage)
+  }
+  function beginGuide() {
+    Object.assign(p, { x: 1.57, z: 2.67, yaw: -0.498, pitch: -0.19 })
+    Object.assign(g, { elapsed: 38, fire: 46, wood: 1 })
+    advance(1)
+  }
+  function skipGuide() {
+    if (!g.lesson) return
+    if (g.lesson === 1) g.fire = 71
+    if (g.lesson < 4 && !g.dark) g.elapsed = 0
+    advance(0)
+  }
   function message(str) {
     emit('note', str)
   }
@@ -64,6 +83,14 @@ export function createGame(world, emit = () => {}, save = null) {
     g.wood--
     g.feed = 1
     emit('fuel')
+    if (g.lesson === 1) {
+      if (g.total > 0) prepareForNight()
+      else advance(2)
+    }
+  }
+  function prepareForNight() {
+    advance(4)
+    g.elapsed = duration(g) - 4.35
   }
   function build(i) {
     if (!rules[i] || g.built[i] || reach(p) > 3.4 || g.wood < rules[i].cost) return false
@@ -87,6 +114,7 @@ export function createGame(world, emit = () => {}, save = null) {
         e.wind = 0
       }
     emit('flare')
+    if (g.lesson === 5 && g.siphon === 0) advance(6)
   }
   function spawn(i) {
     const a = p.yaw + (i ? (TAU * i) / 3 : 0) + (rng() - 0.5) * 0.77
@@ -108,6 +136,7 @@ export function createGame(world, emit = () => {}, save = null) {
         emit('won')
         return
       }
+      if (g.lesson) advance(0)
       g.day++
       g.dark = false
       g.enemies = []
@@ -121,6 +150,7 @@ export function createGame(world, emit = () => {}, save = null) {
       }
       message('Dawn · strength restored')
     } else {
+      if (g.lesson && g.lesson < 4) advance(4)
       g.dark = true
       g.enemies = []
       for (let i = 0; i < (g.day < 2 ? 1 : g.day < 5 ? 2 : 3); i++) spawn(i)
@@ -132,7 +162,15 @@ export function createGame(world, emit = () => {}, save = null) {
       )
     }
     g.elapsed = 0
-    g.nextPull = 11
+    g.nextPull = g.lesson === 4 ? 5 : 11
+    if (g.lesson === 4) {
+      const e = g.enemies[0]
+      e.approach = p.yaw + 0.18
+      const v = point(e.approach, 12.7)
+      e.x = v.x
+      e.z = v.z
+      g.cool = 0
+    }
     g.siphon = 0
     g.thief = -1
     weatherClock = 3 + rng() * 5
@@ -144,17 +182,28 @@ export function createGame(world, emit = () => {}, save = null) {
   }
   function update(dt, input) {
     if (g.ended) return
-    g.elapsed += dt
+    g.tremor *= Math.exp(-dt * 16)
+    const learning = g.lesson > 0 && g.lesson <= 3
+    if (!learning) g.elapsed += dt
+    if (g.lesson) {
+      const previous = g.lessonTime
+      g.lessonTime += dt
+      if (g.lesson === 1 && previous < 0.82 && g.lessonTime >= 0.82)
+        emit('tread', { drive: 0.59, pan: 0.56, heavy: true, index: 0 })
+      if (g.lesson === 6 && g.lessonTime > 5) advance(0)
+    }
     g.age += dt
     for (const k of ['hurt', 'cool', 'feed', 'skyflash']) g[k] = max(0, g[k] - dt)
     g.flare = max(0, g.flare - dt * 0.78)
     g.fire = max(
       0,
-      g.fire - dt * (nextCost(g) + (g.siphon > 0 && g.siphon < 4.4 ? 2.91 + 0.15 * g.day : 0)),
+      g.fire -
+        dt *
+          ((learning ? 0 : nextCost(g)) + (g.siphon > 0 && g.siphon < 4.4 ? 2.91 + 0.15 * g.day : 0)),
     )
     if (g.fire < 25 && !g.warn) {
       g.warn = 1
-      message('The fire is fading')
+      message("The fire's getting low. Add a log.")
       emit('warning')
     }
     if (g.fire > 32) g.warn = 0
@@ -210,6 +259,7 @@ export function createGame(world, emit = () => {}, save = null) {
           g.health = min(3, g.health + 1)
         }
         emit('wood')
+        if (g.lesson === 2) advance(3)
         message(
           (o.cache ? 'Cache · ' : '') +
             '+' +
@@ -219,13 +269,17 @@ export function createGame(world, emit = () => {}, save = null) {
         )
         break
       }
+    if (g.lesson === 3 && dist <= 3.35) prepareForNight()
     if (!g.dark) return
     const safe = fireRadius(g)
     if (g.siphon > 0) {
       g.siphon = max(0, g.siphon - dt)
       if (g.siphon === 0) {
         g.thief = -1
-        message('The creature took some of your fire')
+        if (g.lesson === 5) {
+          g.nextPull = g.elapsed + 4
+          advance(4)
+        } else message('The creature took some of your fire')
       }
     } else if (g.elapsed >= g.nextPull && g.elapsed < duration(g) - 6 && dist < safe + 2) {
       let best = -Infinity,
@@ -241,6 +295,10 @@ export function createGame(world, emit = () => {}, save = null) {
       if (thief !== -1) {
         g.thief = thief
         g.siphon = 6
+        if (g.lesson === 4) {
+          g.cool = 0
+          advance(5)
+        }
         g.nextPull = g.elapsed + 24
         emit('hiss')
       }
@@ -254,9 +312,12 @@ export function createGame(world, emit = () => {}, save = null) {
       let dx = p.x - e.x,
         dz = p.z - e.z
       if (!hunt) {
-        const target = draining
-          ? point(Math.atan2(e.x, -e.z), safe + 0.7)
-          : point(a, safe + 0.88 + 1.42 * (1 + sin(g.age * 1.76 + i)))
+        const target =
+          g.lesson === 4 && e.approach != null
+            ? point(e.approach, safe + 0.91)
+            : draining
+              ? point(Math.atan2(e.x, -e.z), safe + 0.7)
+              : point(a, safe + 0.88 + 1.42 * (1 + sin(g.age * 1.76 + i)))
         dx = target.x - e.x
         dz = target.z - e.z
       }
@@ -287,14 +348,24 @@ export function createGame(world, emit = () => {}, save = null) {
         emit('hiss')
       }
       let travel = min(1, (v * dt) / max(0.001, Math.hypot(dx, dz)))
+      const prevX = e.x,
+        prevZ = e.z
       e.x += dx * travel
       e.z += dz * travel
-      e.pace += Math.hypot(dx, dz) * travel * 1.71
       const er = reach(e)
       if (er === 0) e.z = -safe - 0.38
       else if (er < safe + 0.38) {
         e.x *= (safe + 0.38) / er
         e.z *= (safe + 0.38) / er
+      }
+      const prev = Math.floor(e.pace / Math.PI)
+      const moved = Math.hypot(e.x - prevX, e.z - prevZ)
+      e.pace += moved * (e.type ? 2.19 : 1.94)
+      if (prev !== Math.floor(e.pace / Math.PI) && far < 23 && moved < 0.5) {
+        const drive = clamp(1 - far / 23) ** 1.37
+        const pan = ((e.x - p.x) * cos(p.yaw) + (e.z - p.z) * sin(p.yaw)) / max(0.1, far)
+        g.tremor = max(g.tremor, drive ** 2)
+        emit('tread', { drive, pan, heavy: !e.type, index: prev })
       }
       if (far > 37) {
         const pos = point(p.yaw + (rng() - 0.5) * 2.9, 23)
@@ -308,6 +379,8 @@ export function createGame(world, emit = () => {}, save = null) {
     world,
     spent,
     feed,
+    beginGuide,
+    skipGuide,
     flare,
     build,
     dusk,

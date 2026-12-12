@@ -1,0 +1,319 @@
+import { random, TAU, clamp, point, distance, resolve, reach, sin, cos, max, min } from './world.js'
+export const weather = ['Clear', 'Rain', 'Storm', 'Snow', 'Storm', 'Snow', 'Storm']
+const days = [55, 42, 40, 38, 36, 34, 32],
+  nights = [44, 48, 51, 55, 59, 63, 68]
+export const rules = [
+  { name: 'Stone ring', cost: 3, detail: 'Use 22% less fuel.' },
+  { name: 'Wood rack', cost: 3, detail: 'Carry seven logs instead of four.' },
+  { name: 'Watch lights', cost: 4, detail: 'Extend the safe circle by three metres.' },
+]
+export const fireRadius = (g) => 2.12 + 4.18 * Math.sqrt(g.fire / 100) + (g.built[2] ? 3 : 0)
+export const capacity = (g) => (g.built[1] ? 7 : 4)
+export const duration = (g) => (g.dark ? nights : days)[g.day]
+export const nextCost = (g) => (g.dark ? 1.06 + 0.144 * g.day : 0.277) * (g.built[0] ? 0.78 : 1)
+export function createGame(world, emit = () => {}, save = null) {
+  const p = save?.p || { x: 0, z: 3.25, yaw: 0, pitch: -0.158 },
+    rng = random(world.seed + 891)
+  const g = {
+    day: 0,
+    dark: false,
+    elapsed: 0,
+    age: 0,
+    fire: 71,
+    wood: 1,
+    built: [false, false, false],
+    health: 3,
+    breath: 1,
+    flare: 0,
+    cool: 0,
+    hurt: 0,
+    walk: 0,
+    sprinting: false,
+    walkRate: 0,
+    ended: '',
+    enemies: [],
+    spent: [],
+    siphon: 0,
+    thief: -1,
+    nextPull: 11,
+    warn: 0,
+    skyflash: 0,
+    feed: 0,
+    total: 0,
+    ...save,
+    p,
+  }
+  const spent = new Set(g.spent)
+  let lastStep = -1,
+    lastAlert = -13,
+    weatherClock = 6 + rng() * 6
+  function message(str) {
+    emit('note', str)
+  }
+  const alert = (s) => {
+    if (g.age - lastAlert > 5.6) {
+      message(s)
+      lastAlert = g.age
+    }
+  }
+  function feed() {
+    if (reach(p) > 3.35) return message('Move closer to the fire')
+    if (g.wood < 1) return message('Gather wood beyond the circle')
+    if (g.fire > 96) return message('The fire is full')
+    g.fire = min(100, g.fire + 29)
+    g.wood--
+    g.feed = 1
+    emit('fuel')
+  }
+  function build(i) {
+    if (!rules[i] || g.built[i] || reach(p) > 3.4 || g.wood < rules[i].cost) return false
+    g.wood -= rules[i].cost
+    g.built[i] = true
+    emit('wood')
+    return true
+  }
+  function flare() {
+    if (g.cool > 0) return message('Lantern cooling · ' + Math.ceil(g.cool) + ' s')
+    g.flare = 1
+    g.cool = 18
+    if (g.siphon > 0 && reach(p) < fireRadius(g) + 4) {
+      g.siphon = 0
+      g.thief = -1
+      message('The grip breaks')
+    }
+    for (const e of g.enemies)
+      if (distance(e, p) < 16) {
+        e.fear = 4.6
+        e.wind = 0
+      }
+    emit('flare')
+  }
+  function spawn(i) {
+    const a = p.yaw + (i ? (TAU * i) / 3 : 0) + (rng() - 0.5) * 0.77
+    const o = point(a, 14 + rng() * 6)
+    g.enemies.push({
+      x: p.x + o.x,
+      z: p.z + o.z,
+      type: i % 2,
+      phase: rng() * TAU,
+      pace: 0,
+      wind: 0,
+      fear: 0,
+    })
+  }
+  function transition() {
+    if (g.dark) {
+      if (g.day >= 6) {
+        g.ended = 'won'
+        emit('won')
+        return
+      }
+      g.day++
+      g.dark = false
+      g.enemies = []
+      g.health = 3
+      g.cool = 0
+      g.warn = 0
+      if (g.day % 2 === 0) {
+        g.spent = g.spent.filter((i) => world.logs[i]?.cache)
+        spent.clear()
+        for (const i of g.spent) spent.add(i)
+      }
+      message('Dawn · strength restored')
+    } else {
+      g.dark = true
+      g.enemies = []
+      for (let i = 0; i < (g.day < 2 ? 1 : g.day < 5 ? 2 : 3); i++) spawn(i)
+      emit('call')
+      message(
+        g.day === 0
+          ? 'Stay in the light. Flash to drive them back.'
+          : 'Night ' + (g.day + 1) + ' · ' + weather[g.day],
+      )
+    }
+    g.elapsed = 0
+    g.nextPull = 11
+    g.siphon = 0
+    g.thief = -1
+    weatherClock = 3 + rng() * 5
+    emit('transition')
+  }
+  function dusk() {
+    if (g.dark || reach(p) > 3.4 || g.ended) return
+    transition()
+  }
+  function update(dt, input) {
+    if (g.ended) return
+    g.elapsed += dt
+    g.age += dt
+    for (const k of ['hurt', 'cool', 'feed', 'skyflash']) g[k] = max(0, g[k] - dt)
+    g.flare = max(0, g.flare - dt * 0.78)
+    g.fire = max(
+      0,
+      g.fire - dt * (nextCost(g) + (g.siphon > 0 && g.siphon < 4.4 ? 2.91 + 0.15 * g.day : 0)),
+    )
+    if (g.fire < 25 && !g.warn) {
+      g.warn = 1
+      message('The fire is fading')
+      emit('warning')
+    }
+    if (g.fire > 32) g.warn = 0
+    if (g.fire <= 0) {
+      g.ended = 'cold'
+      emit('lost')
+      return
+    }
+    if (g.elapsed >= duration(g)) {
+      transition()
+      if (g.ended) return
+    }
+    const wx = weather[g.day]
+    if (wx === 'Storm' && (weatherClock -= dt) < 0) {
+      g.skyflash = 0.52
+      weatherClock = 6 + rng() * 12
+      emit('thunder')
+    }
+    p.yaw += input.turn * dt * 2.15
+    const m = min(1, Math.hypot(input.x, input.z))
+    g.sprinting = input.run && m > 0.15 && g.breath > 0.013 && !g.exhausted
+    g.breath = clamp(g.breath + dt * (g.sprinting ? -0.157 : 0.114))
+    if (g.breath < 0.014) g.exhausted = true
+    if (g.breath > 0.27) g.exhausted = false
+    const speed = (g.sprinting ? 6.81 : 3.72) * (wx === 'Snow' ? 0.92 : 1)
+    const d = (dt * speed) / max(1, Math.hypot(input.x, input.z))
+    p.x += (sin(p.yaw) * input.z + cos(p.yaw) * input.x) * d
+    p.z += (-cos(p.yaw) * input.z + sin(p.yaw) * input.x) * d
+    resolve(p, world)
+    g.walkRate += (m - g.walkRate) * (1 - Math.exp(-dt * 11))
+    g.walk += dt * m * speed * 0.634
+    if (m > 0.1 && Math.floor(g.walk) !== lastStep) {
+      lastStep = Math.floor(g.walk)
+      emit('step', g.sprinting)
+    }
+    const dist = reach(p)
+    if (dist > 91) alert('The ridge is impassable. Turn back.')
+    if (dist > 3.6)
+      for (let j = 0; j < world.logs.length; j++) {
+        const o = world.logs[j]
+        if (spent.has(j) || distance(p, o) > 1.72) continue
+        if (g.wood >= capacity(g)) {
+          alert('Pack full · return to the fire')
+          break
+        }
+        let count = min(o.n, capacity(g) - g.wood)
+        g.wood += count
+        g.total += count
+        spent.add(j)
+        g.spent.push(j)
+        if (o.cache) {
+          g.cool = 0
+          g.health = min(3, g.health + 1)
+        }
+        emit('wood')
+        message(
+          (o.cache ? 'Cache · ' : '') +
+            '+' +
+            count +
+            ' wood' +
+            (g.wood === capacity(g) ? ' · pack full' : ''),
+        )
+        break
+      }
+    if (!g.dark) return
+    const safe = fireRadius(g)
+    if (g.siphon > 0) {
+      g.siphon = max(0, g.siphon - dt)
+      if (g.siphon === 0) {
+        g.thief = -1
+        message('The creature took some of your fire')
+      }
+    } else if (g.elapsed >= g.nextPull && g.elapsed < duration(g) - 6 && dist < safe + 2) {
+      let best = -Infinity,
+        thief = -1
+      for (let [i, e] of g.enemies.entries()) {
+        if (e.fear > 0 || e.wind > 0 || reach(e) > safe + 6) continue
+        const score = (sin(p.yaw) * (e.x - p.x) - cos(p.yaw) * (e.z - p.z)) / max(0.1, distance(p, e))
+        if (score > best) {
+          thief = i
+          best = score
+        }
+      }
+      if (thief !== -1) {
+        g.thief = thief
+        g.siphon = 6
+        g.nextPull = g.elapsed + 24
+        emit('hiss')
+      }
+    }
+    for (let [i, e] of g.enemies.entries()) {
+      const far = distance(p, e)
+      const angle = Math.atan2(p.x - e.x, p.z - e.z)
+      const draining = g.thief === i
+      const hunt = dist > safe - 0.15 && !draining
+      const a = g.age * (i % 2 ? 0.37 : -0.32) + e.phase
+      let dx = p.x - e.x,
+        dz = p.z - e.z
+      if (!hunt) {
+        const target = draining
+          ? point(Math.atan2(e.x, -e.z), safe + 0.7)
+          : point(a, safe + 0.88 + 1.42 * (1 + sin(g.age * 1.76 + i)))
+        dx = target.x - e.x
+        dz = target.z - e.z
+      }
+      let v = (1.96 + g.day * 0.208 + e.type * 0.42) * (hunt ? 1.12 : 1.02)
+      if (e.fear > 0) {
+        e.fear -= dt
+        dx = -sin(angle)
+        dz = -cos(angle)
+        v = 4.3
+      } else if (e.wind > 0) {
+        e.wind -= dt
+        v = 0.26
+        if (e.wind <= 0) {
+          if (far < 2.98 && dist > safe && g.hurt <= 0) {
+            g.health--
+            g.hurt = 1.56
+            emit('attack')
+            if (g.health === 0) {
+              g.ended = 'caught'
+              emit('lost')
+              return
+            }
+          }
+          e.fear = 1.52
+        }
+      } else if (far < 2.46 && hunt && g.hurt <= 0) {
+        e.wind = 0.59
+        emit('hiss')
+      }
+      let travel = min(1, (v * dt) / max(0.001, Math.hypot(dx, dz)))
+      e.x += dx * travel
+      e.z += dz * travel
+      e.pace += Math.hypot(dx, dz) * travel * 1.71
+      const er = reach(e)
+      if (er === 0) e.z = -safe - 0.38
+      else if (er < safe + 0.38) {
+        e.x *= (safe + 0.38) / er
+        e.z *= (safe + 0.38) / er
+      }
+      if (far > 37) {
+        const pos = point(p.yaw + (rng() - 0.5) * 2.9, 23)
+        e.x = p.x + pos.x
+        e.z = p.z + pos.z
+      }
+    }
+  }
+  return {
+    g,
+    world,
+    spent,
+    feed,
+    flare,
+    build,
+    dusk,
+    step(dt, input) {
+      const n = Math.ceil(dt * 60)
+      for (let i = 0; i < n; i++) update(dt / n, input)
+    },
+  }
+}

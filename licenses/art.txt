@@ -1,0 +1,34 @@
+Until the Fire Dies
+
+Poly Haven
+The following source models and textures are CC0 1.0.
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Rock Moss Set 01 by Kless Gyzen
+https://polyhaven.com/a/rock_moss_set_01
+Knotted Pine Bark by Dimitrios Savva
+https://polyhaven.com/a/knotted_pine_bark
+Mud Forest by eye-candy.xyz
+https://polyhaven.com/a/mud_forest
+Dead Tree Trunk by Rob Tuytel
+https://polyhaven.com/a/dead_tree_trunk
+Tree Stump 01 and Tree Stump 02 by Rob Tuytel
+https://polyhaven.com/a/tree_stump_01
+https://polyhaven.com/a/tree_stump_02
+Pine Roots by Rob Tuytel
+https://polyhaven.com/a/pine_roots
+Dry Branches Medium 01 by Rico Cilliers
+https://polyhaven.com/a/dry_branches_medium_01
+Wooden Lantern 01 by James Ray Cock
+https://polyhaven.com/a/wooden_lantern_01
+
+The game uses simplified geometry, packed atlases and resized material maps from these sources.
+
+Generated assets
+The ground litter, moss, evergreen branches, ferns, grass, char, moon and hide textures were made with Google Nano Banana 3 through fal.
+https://fal.ai/models/google/nano-banana-3
+The sound effect clips were made with ElevenLabs Sound Effects v3 through fal.
+https://fal.ai/models/elevenlabs/sound-effects/v3
+
+These generated assets are separate from the CC0 sources. The bundled libraries and fonts have their own notices.

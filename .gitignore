@@ -1,0 +1,5 @@
+node_modules/
+fire-cache/
+*.blend1
+.DS_Store
+index.html

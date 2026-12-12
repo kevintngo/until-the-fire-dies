@@ -1,0 +1,67 @@
+# Until the Fire Dies
+
+Keep a campfire alive through seven nights in a forest that changes with each run. The light protects you. The things outside the circle have learned to pull heat out of the fire.
+
+[Play in your browser](https://kevintngo.github.io/until-the-fire-dies/)
+
+![Until the Fire Dies](site/forest.jpg)
+
+## Play
+
+Use a current browser with WebGL 2. For offline play, save the HTML file or build it with the commands below. All models, textures, sounds, fonts and game logic are embedded. No account, network connection or API key is required to play. On a phone, serve the file from a static web host and open the page in the browser. A file manager preview may disable JavaScript.
+
+A run saves locally about every four seconds and on pause. Use the same browser and address to continue. Local file storage can be unavailable in private browsing or restricted file viewers. Starting a new forest replaces your save after confirmation. Death ends the run.
+
+| Action | Keyboard and mouse | Touch |
+| --- | --- | --- |
+| Walk | W A S D or up and down | Left stick |
+| Look | Mouse, drag, or left and right arrows | Swipe outside the controls |
+| Sprint | Hold Shift while moving | Push the stick to its edge |
+| Gather | Walk over a sparkling bundle | Walk over a sparkling bundle |
+| Feed the fire | E | Feed fire |
+| Build or wait for dusk | C | Camp |
+| Flash the lantern | Space or F | Flash |
+| Pause or change settings | P or Escape | Pause icon |
+
+### The first night
+
+Walk around the fire toward the amber sparks. Follow the flame arrow home. One log restores 29 percentage points of fire. Use three logs for a stone ring that slows fuel consumption, three for a larger wood rack, or four for watch lights that widen the protected circle. The upgrades become permanent for the current run.
+
+Listen for a hiss and watch for embers streaming out of the fire. Flash near camp to break the pull, or flash while exploring to repel nearby creatures. The lantern takes 18 seconds to recharge. Ruins hide supply caches that restore a heart and recharge the lantern. Ordinary wood returns every second dawn.
+
+The game includes lightning, sudden sounds and pursuit. Reduced motion is available under Pause → Settings. It disables lightning flashes, camera bob and impact shake. The lantern and campfire still emit changing light.
+
+## Build from source
+
+Use a current Node.js installation and run these commands in the project directory.
+
+```sh
+npm ci
+npm run build
+npm test
+```
+
+The build writes a standalone index.html using src, art, LICENSE and licenses. The main branch holds the editable source. GitHub Pages serves the standalone game, favicon, Apple touch icon and social preview from the gh-pages branch. Rebuild and test before deploying an update to that branch. To self-host, place the contents of site and art/icon.svg alongside index.html. Rename icon.svg to favicon.svg. For a local preview server, run `python3 -m http.server 8080` in this folder and visit [localhost](http://localhost:8080/).
+
+The tests cover seeded terrain, collisions, resource collection, persistence, upgrades, creature attacks, lantern defense, extinction, seven nights and the embedded volume data. They accelerate the game clock and position the player at supplies for the campaign test.
+
+## Fire and environment
+
+[Hearth.blend](blender/Hearth.blend) contains the gas domain, nine animated sources and the custom log meshes. The browser ray marches a 64-frame loop of the Blender flame field. It samples the field in three dimensions, clips the result against scene depth, and adds small-scale turbulence, refraction, light and ember motion. The game's fuel, feeding and weather alter the effect. The fluid solver runs offline. The large temporary simulation cache is omitted.
+
+The baked geometry and volume are already in art. To regenerate them from the scripts, use Blender 5.2 and Python with NumPy. Run these commands from the project root with Blender on your path. They create a local fire-cache directory and regenerate the included Blender scene and fire assets.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 --python blender/pyre.py
+blender -b --factory-startup --python-exit-code 1 --python blender/fuel.py
+python3 blender/pack.py
+npm run build
+```
+
+The forest uses instanced geometry, distance-based meshes, normal-mapped rock and bark scans, directional shadows, ground contact shading, depth-based mist and wet surfaces. Touch devices use smaller render targets, fewer volume samples and a shorter draw distance for dense vegetation.
+
+See [art credits](licenses/art.txt), [Three.js](licenses/three.txt), [Cormorant](licenses/cormorant.txt) and [DM Sans](licenses/dm-sans.txt) for provenance and license terms.
+
+## License
+
+The game source and build scripts are available under the [MIT License](LICENSE). Bundled third-party materials retain their own licenses. See [art credits](licenses/art.txt) for the scanned and generated assets.

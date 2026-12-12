@@ -1,0 +1,17 @@
+{
+  "name": "until-the-fire-dies",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "three": "0.180.0"
+  },
+  "license": "MIT",
+  "homepage": "https://kevintngo.github.io/until-the-fire-dies/",
+  "repository": "github:kevintngo/until-the-fire-dies"
+}
